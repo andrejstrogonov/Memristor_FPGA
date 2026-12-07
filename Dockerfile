@@ -78,4 +78,5 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 # RRAM-ячейки в библиотеку клеток — образ самодостаточен
 COPY rram_1t1r.v rram_ccff.v /opt/openfpga/openfpga_flow/openfpga_cell_library/verilog/
 ENV LD_LIBRARY_PATH=/opt/openfpga/build/yosys:/opt/openfpga/build/openfpga
+WORKDIR /opt/openfpga
 CMD ["/bin/bash"]

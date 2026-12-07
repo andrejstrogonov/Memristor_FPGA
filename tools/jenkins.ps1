@@ -6,7 +6,8 @@ param(
     [Parameter(Mandatory)][ValidateSet("status","ensure","build","wait","console")][string]$Action,
     [string]$Job = "memristor-fpga",
     [int]$BuildNumber = 0,
-    [int]$TimeoutSec = 600
+    [int]$TimeoutSec = 600,
+    [switch]$Flow
 )
 $ErrorActionPreference = "Stop"
 $base = if ($env:JENKINS_URL) { $env:JENKINS_URL } else { "http://localhost:8081" }
@@ -48,8 +49,13 @@ switch ($Action) {
     }
     "build" {
         $cs = Get-CrumbSession
-        Invoke-RestMethod "$base/job/$Job/build" -Method Post -Headers $cs.headers -WebSession $cs.session -AllowUnencryptedAuthentication | Out-Null
-        "build queued for $Job"
+        if ($Flow) {
+            Invoke-RestMethod "$base/job/$Job/buildWithParameters?RUN_FLOW=true" -Method Post -Headers $cs.headers -WebSession $cs.session -AllowUnencryptedAuthentication | Out-Null
+            "flow build queued for $Job (RUN_FLOW=true)"
+        } else {
+            Invoke-RestMethod "$base/job/$Job/build" -Method Post -Headers $cs.headers -WebSession $cs.session -AllowUnencryptedAuthentication | Out-Null
+            "build queued for $Job"
+        }
     }
     "wait" {
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
