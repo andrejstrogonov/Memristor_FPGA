@@ -169,6 +169,7 @@ openfpga_arch_file = ${PATH:TASK_DIR}/openfpga_arch_mem.xml
 ```
 
 > ⚠️ **Примечание**: FIR бенчмарк с массивами требует VPR архитектуру с поддержкой unidir сегментов. Текущая версия VPR 9.0 в контейнере может вызывать segfault на сложных BLIF. Используйте счетчик для проверки работоспособности flow.
+Исправлено https://github.com/andrejstrogonov/Memristor_FPGA/issues/1
 
 ---
 
