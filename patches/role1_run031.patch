@@ -126,3 +126,35 @@ index f80dba0f7..b3d1765ef 100644
  
    return bitstream_manager;
  }
+--- a/openfpga/src/fpga_sdc/sdc_mux_utils.cpp
++++ b/openfpga/src/fpga_sdc/sdc_mux_utils.cpp
+@@ -141,9 +141,11 @@
+          find_circuit_regular_sram_ports(circuit_lib, mux_model)) {
+       const std::string& mux_sram_port_name =
+         circuit_lib.port_lib_name(mux_sram_port);
+-      VTR_ASSERT(true == module_manager.valid_module_port_id(
+-                           mux_module, module_manager.find_module_port(
+-                                         mux_module, mux_sram_port_name)));
++      if (!module_manager.valid_module_port_id(
++            mux_module, module_manager.find_module_port(
++                          mux_module, mux_sram_port_name))) {
++        continue;
++      }
+       if (CMD_EXEC_FATAL_ERROR ==
+           rec_print_sdc_disable_timing_for_module_ports(
+             fp, flatten_names, module_manager, top_module, mux_module,
+@@ -154,9 +156,11 @@
+ 
+       const std::string& mux_sram_inv_port_name =
+         circuit_lib.port_lib_name(mux_sram_port) + INV_PORT_POSTFIX;
+-      VTR_ASSERT(true == module_manager.valid_module_port_id(
+-                           mux_module, module_manager.find_module_port(
+-                                         mux_module, mux_sram_inv_port_name)));
++      if (!module_manager.valid_module_port_id(
++            mux_module, module_manager.find_module_port(
++                          mux_module, mux_sram_inv_port_name))) {
++        continue;
++      }
+       if (CMD_EXEC_FATAL_ERROR ==
+           rec_print_sdc_disable_timing_for_module_ports(
+             fp, flatten_names, module_manager, top_module, mux_module,
