@@ -1,0 +1,110 @@
+diff --git a/openfpga/src/fabric/build_memory_modules.cpp b/openfpga/src/fabric/build_memory_modules.cpp
+index 6ac58ba21..0fca11846 100644
+--- a/openfpga/src/fabric/build_memory_modules.cpp
++++ b/openfpga/src/fabric/build_memory_modules.cpp
+@@ -1067,7 +1067,8 @@ static void build_mux_memory_module(
+   /* Multiplexers built with different technology is in different organization
+    */
+   switch (circuit_lib.design_tech_type(mux_model)) {
+-    case CIRCUIT_MODEL_DESIGN_CMOS: {
++    case CIRCUIT_MODEL_DESIGN_CMOS:
++    case CIRCUIT_MODEL_DESIGN_RRAM: {
+       /* Generate module name */
+       std::string module_name = generate_mux_subckt_name(
+         circuit_lib, mux_model,
+@@ -1085,12 +1086,6 @@ static void build_mux_memory_module(
+                           num_config_bits, verbose);
+       break;
+     }
+-    case CIRCUIT_MODEL_DESIGN_RRAM:
+-      /* We do not need a memory submodule for RRAM MUX,
+-       * RRAM are embedded in the datapath
+-       * TODO: generate local encoders for RRAM-based multiplexers here!!!
+-       */
+-      break;
+     default:
+       VTR_LOGF_ERROR(__FILE__, __LINE__,
+                      "Invalid design technology of multiplexer '%s'\n",
+@@ -1127,7 +1122,8 @@ static int build_mux_feedthrough_memory_module(
+   /* Multiplexers built with different technology is in different organization
+    */
+   switch (circuit_lib.design_tech_type(mux_model)) {
+-    case CIRCUIT_MODEL_DESIGN_CMOS: {
++    case CIRCUIT_MODEL_DESIGN_CMOS:
++    case CIRCUIT_MODEL_DESIGN_RRAM: {
+       /* Generate module name */
+       std::string module_name = generate_mux_subckt_name(
+         circuit_lib, mux_model,
+@@ -1139,12 +1135,6 @@ static int build_mux_feedthrough_memory_module(
+                                                num_config_bits, verbose);
+       break;
+     }
+-    case CIRCUIT_MODEL_DESIGN_RRAM:
+-      /* We do not need a memory submodule for RRAM MUX,
+-       * RRAM are embedded in the datapath
+-       * TODO: generate local encoders for RRAM-based multiplexers here!!!
+-       */
+-      break;
+     default:
+       VTR_LOGF_ERROR(__FILE__, __LINE__,
+                      "Invalid design technology of multiplexer '%s'\n",
+diff --git a/openfpga/src/fpga_bitstream/build_mux_bitstream.cpp b/openfpga/src/fpga_bitstream/build_mux_bitstream.cpp
+index 64fd23f58..187cf6032 100644
+--- a/openfpga/src/fpga_bitstream/build_mux_bitstream.cpp
++++ b/openfpga/src/fpga_bitstream/build_mux_bitstream.cpp
+@@ -184,7 +184,11 @@ std::vector<bool> build_mux_bitstream(const CircuitLibrary& circuit_lib,
+         circuit_lib, mux_model, mux_lib, mux_size, path_id, unused_mux_config);
+       break;
+     case CIRCUIT_MODEL_DESIGN_RRAM:
+-      /* TODO: ReRAM MUX needs a different bitstream generation strategy */
++      /* One-level RRAM muxes: one config bit per input path,
++       * same encoding as the one-level CMOS mux graph */
++      mux_bitstream = build_cmos_mux_bitstream(
++        circuit_lib, mux_model, mux_lib, mux_size, path_id,
++        unused_mux_config);
+       break;
+     default:
+       VTR_LOGF_ERROR(__FILE__, __LINE__,
+diff --git a/openfpga/src/fpga_verilog/verilog_mux.cpp b/openfpga/src/fpga_verilog/verilog_mux.cpp
+index 37745056f..c436bdcbc 100644
+--- a/openfpga/src/fpga_verilog/verilog_mux.cpp
++++ b/openfpga/src/fpga_verilog/verilog_mux.cpp
+@@ -1354,9 +1354,12 @@ static void generate_verilog_rram_mux_module(
+ 
+   /* Create a Verilog Module based on the circuit model, and add to module
+    * manager */
+-  ModuleId module_id = module_manager.add_module(module_name);
+-  VTR_ASSERT(ModuleId::INVALID() != module_id);
++  ModuleId module_id = module_manager.find_module(module_name);
++  const bool mnew=(ModuleId::INVALID()==module_id);
++  if(mnew){module_id=module_manager.add_module(module_name);}
++  VTR_ASSERT(ModuleId::INVALID()!=module_id);
+   /* Add module ports */
++  if(mnew){
+   /* Add each global port */
+   for (const auto& port : mux_global_ports) {
+     /* Configure each global port */
+@@ -1409,6 +1412,7 @@ static void generate_verilog_rram_mux_module(
+     module_manager.add_port(module_id, wl_port,
+                             ModuleManager::MODULE_INPUT_PORT);
+   }
++  }
+ 
+   /* dump module definition + ports */
+   print_verilog_module_declaration(fp, module_manager, module_id,
+diff --git a/openfpga/src/utils/mux_utils.cpp b/openfpga/src/utils/mux_utils.cpp
+index f80dba0f7..b3d1765ef 100644
+--- a/openfpga/src/utils/mux_utils.cpp
++++ b/openfpga/src/utils/mux_utils.cpp
+@@ -311,8 +311,9 @@ static size_t find_rram_mux_num_config_bits(
+       break;
+     case CONFIG_MEM_SCAN_CHAIN:
+     case CONFIG_MEM_STANDALONE:
+-      /* Currently we DO NOT SUPPORT THESE, given an invalid number */
+-      num_config_bits = size_t(-1);
++      /* One-level RRAM muxes: one config bit per input path,
++       * same memory count as the CMOS mux graph */
++      num_config_bits = mux_graph.num_memory_bits();
+       break;
+     default:
+       VTR_LOG_ERROR("Invalid type of SRAM organization!\n");

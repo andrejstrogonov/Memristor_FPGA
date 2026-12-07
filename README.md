@@ -19,7 +19,10 @@ End-to-end flow for designing FPGA with RRAM (1T1R memristor) switching elements
 
 ```
 Memristor_FPGA/
-├── docker-compose.yml              # Docker Compose with volume mounts
+├── Dockerfile                       # Multi-stage: сборка патченного OpenFPGA + runtime
+├── docker-compose.yml               # Docker Compose (build + task mount)
+├── patches/
+│   └── role1_run031.patch           # Патч генерации RRAM-mux для OpenFPGA
 ├── config/
 │   ├── task.conf                   # OpenFPGA task configuration (memristor arch)
 │   ├── pin_constraints_rst.xml     # Pin constraints (reset)
@@ -60,13 +63,27 @@ from 1T1R cells with `blb`/`wl` programming ports.
 
 ## Running
 
-### Docker (as configured in this repo)
+### Docker (multi-stage Dockerfile — основной путь)
+
+`Dockerfile` двухэтапный (**multi-stage**):
+
+1. **build** — `ubuntu:22.04` + тулчейн: клонирует OpenFPGA (pinned к коммиту
+   базового образа `d8714f067`), накатывает патч генерации RRAM-мультиплексоров
+   `patches/role1_run031.patch`, собирает все таргеты (openfpga, vpr, yosys).
+2. **runtime** — официальный `ghcr.io/lnis-uofu/openfpga-master:latest`, в
+   который поверх кладутся патченные бинарники и RRAM-ячейки
+   (`rram_1t1r.v`, `rram_ccff.v`) в библиотеку клеток.
+
+Это ускоряет развертывание: одна команда собирает готовую среду, исходники и
+патч зашиты в образ, ничего не нужно копировать вручную.
 
 ```bash
-# Repo is bind-mounted as task memristor_fir; RRAM cells are mounted
-# into the OpenFPGA cell library (see docker-compose.yml)
+# сборка образа (кэшируется; повторные сборки идут из кэша)
+docker build -t openfpga-rram:patched .
+
+# или через compose (соберет и запустит task memristor_fir)
+docker compose build
 docker compose run --rm openfpga bash -c "
-  cd /opt/openfpga && \
   python3 openfpga_flow/scripts/run_fpga_task.py \
     /opt/openfpga/openfpga_flow/tasks/memristor_fir --show_thread_logs
 "

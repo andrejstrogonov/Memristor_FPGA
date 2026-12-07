@@ -1,0 +1,10 @@
+# Build context: only what the image build needs.
+# Генерируемые каталоги прогонов и артефакты не должны попадать в контекст.
+run*/
+latest
+tests/out/
+tests/results_*.csv
+*.log
+*.bit
+.git
+.github

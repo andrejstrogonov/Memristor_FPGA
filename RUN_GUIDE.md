@@ -97,6 +97,9 @@ cd ~/Memristor_FPGA
 
 ### 2. Базовый запуск (полный flow: Yosys → VPR → OpenFPGA Shell)
 ```bash
+# Первый запуск: сборка multi-stage образа (кэшируется при повторных сборках)
+docker compose build
+
 # Запуск в интерактивном режиме с логами
 docker compose run --rm openfpga bash -c "
   cd /opt/openfpga && \
