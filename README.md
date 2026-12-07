@@ -20,10 +20,14 @@ End-to-end flow for designing FPGA with RRAM (1T1R memristor) switching elements
 Вся архитектура выводится графически: скрипт `tools/arch_diagrams.py`
 (только стандартная библиотека Python) генерирует SVG-схемы в
 `docs/diagrams/` — маршрут, сетку ПЛИС, RRAM-мультиплексор, scan-chain,
-привязку circuit models, иерархию fabric, CI-конвейер и ячейку 1T1R.
+привязку circuit models, иерархию fabric, CI-конвейер, ячейку 1T1R и
+кроссбары. Отдельный скрипт `tools/render_real_crossbar.py` строит
+**реальный** кроссбар, извлекая его из сгенерированного нетлиста (`SRC/`)
+или из приложенной фикстуры реального fabric.
 
 ```bash
-python3 tools/arch_diagrams.py            # все схемы → docs/diagrams/
+python3 tools/arch_diagrams.py            # схемы 01–10 → docs/diagrams/
+python3 tools/render_real_crossbar.py     # реальный кроссбар → 11_real_crossbar.svg
 python3 tools/arch_diagrams.py --list     # список схем
 ```
 
@@ -50,9 +54,11 @@ Memristor_FPGA/
 ├── tests/
 │   ├── pyramid.sh                  # Test pyramid L0–L5 (arch × benchmark matrix)
 │   ├── blif_check.py               # L1: BLIF static checks (multi-driver etc.)
-│   └── verify_rram.sh              # Proof gate: RRAM chain architecture→fabric
+│   ├── verify_rram.sh              # Proof gate: RRAM chain architecture→fabric
+│   └── fixtures/rram_fabric/       # Реальный SRC (build #8) для схемы кроссбара
 ├── tools/
 │   ├── arch_diagrams.py            # SVG-генератор схем архитектуры
+│   ├── render_real_crossbar.py     # Реальный кроссбар из SRC-нетлиста
 │   └── jenkins.ps1                 # Jenkins REST helper
 ├── docs/diagrams/                  # Сгенерированные SVG-схемы + галерея
 ├── RUN_GUIDE.md                    # Run guide (VMware/Ubuntu: native, Compose, Jenkins)

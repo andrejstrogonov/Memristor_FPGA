@@ -75,7 +75,9 @@ bash Memristor_FPGA/tests/verify_rram.sh Memristor_FPGA/latest
 | `tests/verify_rram.sh` | гейт мемристорности (exit code 0 = PASS) |
 | `tests/pyramid.sh`, `tests/blif_check.py` | тестовая пирамида L0–L5 и статическая проверка BLIF |
 | `tools/arch_diagrams.py` | генератор SVG-схем всей архитектуры |
-| `docs/diagrams/` | готовые схемы (маршрут, сетка, RRAM-MUX, scan-chain, CI) |
+| `tools/render_real_crossbar.py` | рендер **реального** кроссбара из SRC-нетлиста |
+| `tests/fixtures/rram_fabric/` | фикстура реального fabric (артефакт CI-сборки #8) |
+| `docs/diagrams/` | готовые схемы (маршрут, сетка, кроссбары, scan-chain, CI) |
 | `RUN_GUIDE.md`, `HELP.md`, `README.md` | документация |
 
 ---
@@ -93,6 +95,7 @@ bash Memristor_FPGA/tests/verify_rram.sh Memristor_FPGA/latest
 | Лог CI | `/job/memristor-fpga/lastBuild/consoleText` |
 | Гейт вручную | `bash tests/verify_rram.sh latest` |
 | Схемы архитектуры | `python3 tools/arch_diagrams.py` → `docs/diagrams/*.svg` |
+| Реальный кроссбар | `python3 tools/render_real_crossbar.py` (SRC прогона или фикстура) |
 | Нативный flow | `python3 openfpga_flow/scripts/run_fpga_task.py Memristor_FPGA --show_thread_logs` |
 | Сухой прогон | `... run_fpga_task.py Memristor_FPGA --test_run` |
 | Очистить прогоны | `... run_fpga_task.py Memristor_FPGA --remove_run_dir all` |
@@ -120,10 +123,13 @@ VPR 9.0 чувствителен к BLIF со сложными массивам�
 `fabric_bitstream.bit`.
 
 **Как показать архитектуру графически?**
-`python3 tools/arch_diagrams.py` — скрипт сгенерирует 8 SVG-схем в
-`docs/diagrams/` (маршрут, сетка ПЛИС, RRAM-мультиплексор, scan-chain,
-привязка circuit models, иерархия fabric, CI, ячейка 1T1R). Галерея —
-`docs/diagrams/README.md`; схемы также встроены в статью и RUN_GUIDE.
+`python3 tools/arch_diagrams.py` — 10 SVG-схем в `docs/diagrams/`
+(маршрут, сетка ПЛИС, RRAM-мультиплексор, scan-chain, привязка circuit
+models, иерархия fabric, CI, ячейка 1T1R, кроссбар 1T1R и SB-кроссбар).
+`python3 tools/render_real_crossbar.py` строит 11-ю схему — **реальный**
+кроссбар из сгенерированного `SRC/` (или из фикстуры
+`tests/fixtures/rram_fabric`). Галерея — `docs/diagrams/README.md`;
+схемы встроены в статью и RUN_GUIDE.
 
 **Где лежит битстрим?**
 `<run>/vpr_arch_mem/<benchmark>/DEFAULT/fabric_bitstream.bit`.

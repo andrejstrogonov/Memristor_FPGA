@@ -83,6 +83,41 @@ Scan-chain: `ccff_head` → `ccff_rram_0` → `ccff_rram_1` → … →
 Один транзистор доступа + резистивный элемент: программирование по
 `bl`/`wl`, чтение по `out`/`outb` (поведенческая модель `rram_1t1r.v`).
 
+## 9. Кроссбар 1T1R RRAM
+
+![Кроссбар 1T1R](09_rram_crossbar.svg)
+
+Матрица 1T1R: горизонтальные WL × вертикальные BL, мемристор в каждом
+узле; WL-драйверы, BL-драйверы/sense amplifiers, паразитный путь
+(sneak path). Физическая основа RRAM-коммутации в ПЛИС.
+
+## 10. Switch box как кроссбар RRAM-мультиплексоров
+
+![Кроссбар SB](10_sb_crossbar.svg)
+
+N входящих × N исходящих треков; в каждом узле — `mux_rram_1level`
+(ветви `PROG_TE` с 1T1R), конфигурация по scan-chain, программирование
+по `blb`/`wl`. Итого N² мемристорных узлов на switch box.
+
+## 11. Реальный кроссбар из сгенерированного fabric
+
+![Реальный кроссбар](11_real_crossbar.svg)
+
+Автоматически извлечён из реального SRC (CI-сборка #8): A — массив
+1T1R модуля `mux_rram_1level_basis_input9_mem9` (9 × `PROG_TE` +
+`PROG_BE`, реальные сигналы `in[i]`/`wl[i]`/`blb[i]`/`out[0]`);
+B — switch box `sb_0__0_` (18 × `mux_rram_1level_size2`, 36
+мемристорных ветвей). Генерируется отдельным скриптом:
+
+```bash
+python3 tools/render_real_crossbar.py           # SRC прогона или фикстура
+python3 tools/render_real_crossbar.py --src latest
+python3 tools/render_real_crossbar.py --print   # дамп разобранной структуры
+```
+
+Без запуска flow используется фикстура реального fabric:
+`tests/fixtures/rram_fabric/SRC` (артефакт сборки #8).
+
 ---
 
 См. также: [`MEMRISTOR_FPGA_ARTICLE_v2.md`](../../MEMRISTOR_FPGA_ARTICLE_v2.md)

@@ -15,6 +15,11 @@
   06_fabric_hierarchy.svg — иерархия сгенерированного fabric (SRC)
   07_ci_pipeline.svg    — стадии Jenkins CI и гейт мемристорности
   08_rram_cell.svg      — схема ячейки 1T1R RRAM
+  09_rram_crossbar.svg  — кроссбар 1T1R: мемристор в каждом узле
+  10_sb_crossbar.svg    — switch box как кроссбар RRAM-мультиплексоров
+
+Реальный кроссбар из сгенерированного нетлиста рендерит отдельный скрипт
+tools/render_real_crossbar.py → docs/diagrams/11_real_crossbar.svg.
 
 Использование:
     python3 tools/arch_diagrams.py                  # все схемы → docs/diagrams/
@@ -734,6 +739,187 @@ def diagram_cell():
 
 
 # ---------------------------------------------------------------------------
+# 09. Кроссбар 1T1R
+# ---------------------------------------------------------------------------
+def diagram_crossbar():
+    W, H = 1320, 840
+    b = [title_block(
+        W,
+        "Кроссбар 1T1R RRAM: мемристор в каждом узле",
+        "горизонтальные WL × вертикальные BL; на каждом пересечении — "
+        "ячейка 1T1R (запись/чтение)",
+    )]
+    n = 4
+    x0, y0, dx, dy = 300, 200, 170, 110
+    cells = [(x0 + c * dx, y0 + r * dy) for r in range(n) for c in range(n)]
+    x_last = x0 + (n - 1) * dx
+    y_last = y0 + (n - 1) * dy
+
+    # драйверы WL (слева)
+    b.append(box(70, 160, 180, 440, "WL-драйверы",
+                 ["декодер строк", "set / reset", "выбор WL"], GRAY[0],
+                 GRAY[1], title_size=14))
+    # драйверы/SA BL (снизу)
+    b.append(box(x0 - 40, 640, (n - 1) * dx + 120, 100,
+                 "BL-драйверы / sense amplifiers",
+                 ["запись: V(BL)", "чтение: I(BL)"], GRAY[0], GRAY[1],
+                 title_size=13.5, line_size=11.5))
+
+    # линии WL / BL
+    for r in range(n):
+        y = y0 + r * dy
+        b.append(f'<line x1="250" y1="{y}" x2="{x_last + 60}" y2="{y}" '
+                 f'stroke="{INK}" stroke-width="2"/>')
+        b.append(text(258, y - 7, f"WL{r}", 10.5, "600", MUTED, "start"))
+    for c in range(n):
+        x = x0 + c * dx
+        b.append(f'<line x1="{x}" y1="{y0 - 40}" x2="{x}" y2="640" '
+                 f'stroke="{INK}" stroke-width="2"/>')
+        b.append(text(x + 6, y0 - 46, f"BL{c}", 10.5, "600", MUTED, "start"))
+
+    # ячейки 1T1R
+    for (x, y) in cells:
+        b.append(f'<rect x="{x - 25}" y="{y - 15}" width="50" height="30" '
+                 f'rx="5" fill="{AMBER[0]}" stroke="{AMBER[1]}" '
+                 f'stroke-width="1.8"/>')
+        b.append(text(x, y + 4, "1T1R", 10, "700", AMBER[1]))
+
+    # sneak path (между узлами, не поверх ячеек)
+    b.append(poly([(x0, y0 + 55), (x0 + dx, y0 + 55), (x0 + dx, y0 + dy + 55),
+                   (x0 + 2 * dx, y0 + dy + 55),
+                   (x0 + 2 * dx, y0 + 2 * dy + 55)],
+                  color=RED[1], dashed=True, head=False, width=1.6))
+    b.append(label(x0 + 2 * dx + 10, y0 + 2 * dy + 72,
+                   "паразитный путь (sneak path)", 10.5, RED[1], "start"))
+
+    # пояснение
+    b.append(box(900, 150, 380, 230, "Кроссбар в FPGA",
+                 ["в каждом узле — 1T1R:",
+                  "ron = 1 кОм, roff = 100 кОм",
+                  "запись: импульс WL × BL",
+                  "чтение: ток выбранного BL",
+                  "",
+                  "в архитектуре кроссбар реализует",
+                  "one-level RRAM-MUX (SB/CB)"],
+                 AMBER[0], AMBER[1], title_size=14, line_size=11.5))
+
+    # врезка узла
+    b.append(box(900, 410, 380, 250, "Узел кроссбара (1T1R)",
+                 [], BLUE[0], BLUE[1], title_size=14))
+    b.append(f'<line x1="1000" y1="455" x2="1000" y2="490" '
+             f'stroke="{INK}" stroke-width="2"/>')
+    b.append(text(1010, 462, "BL", 11, "600", INK, "start"))
+    b.append(f'<rect x="984" y="490" width="32" height="44" rx="4" '
+             f'fill="{AMBER[0]}" stroke="{AMBER[1]}" stroke-width="1.6"/>')
+    b.append(f'<polyline points="991,526 997,516 1003,526 1009,516" '
+             f'fill="none" stroke="{AMBER[1]}" stroke-width="1.6"/>')
+    b.append(text(1025, 516, "RRAM", 10.5, "600", AMBER[1], "start"))
+    b.append(f'<line x1="1000" y1="534" x2="1000" y2="560" '
+             f'stroke="{INK}" stroke-width="2"/>')
+    b.append(f'<line x1="1000" y1="560" x2="955" y2="560" '
+             f'stroke="{INK}" stroke-width="2"/>')
+    b.append(f'<line x1="955" y1="545" x2="955" y2="590" '
+             f'stroke="{INK}" stroke-width="2.4"/>')
+    b.append(f'<line x1="940" y1="552" x2="940" y2="583" '
+             f'stroke="{INK}" stroke-width="2.4"/>')
+    b.append(f'<line x1="940" y1="567" x2="905" y2="567" '
+             f'stroke="{INK}" stroke-width="2"/>')
+    b.append(text(900, 571, "WL", 11, "600", INK, "end"))
+    b.append(text(1080, 570, "out", 11, "600", INK, "start"))
+    b.append(f'<line x1="1000" y1="560" x2="1075" y2="560" '
+             f'stroke="{INK}" stroke-width="1.6"/>')
+    b.append(dot(1040, 560, 3.5))
+    b.append(label(1090, 640, "WL — затвор, BL — мемристор", 10.5))
+
+    b.append(text(W / 2, H - 48,
+                  "Кроссбар — физическая основа RRAM-коммутации: массив "
+                  "1T1R-ячеек, адресуемых по WL/BL;",
+                  12.5, "400", MUTED))
+    b.append(text(W / 2, H - 22,
+                  "в FPGA один кроссбар реализует one-level RRAM-мультиплексор "
+                  "(switch box / connection block)",
+                  12.5, "400", MUTED))
+    return W, H, "".join(b)
+
+
+# ---------------------------------------------------------------------------
+# 10. Switch box как кроссбар мультиплексоров
+# ---------------------------------------------------------------------------
+def diagram_sb_crossbar():
+    W, H = 1260, 760
+    b = [title_block(
+        W,
+        "Switch box как кроссбар RRAM-мультиплексоров",
+        "N входящих треков × N исходящих треков; в каждом узле — "
+        "mux_rram_1level (1T1R-ветви)",
+    )]
+    n = 5
+    x0, y0, dx, dy = 360, 210, 150, 92
+    # подписи треков
+    for j in range(n):
+        b.append(text(x0 + j * dx, y0 - 28, f"out[{j}]", 11.5, "600", INK))
+    for i in range(n):
+        b.append(text(x0 - 40, y0 + i * dy + 4, f"in[{i}]", 11.5, "600", INK,
+                      "end"))
+
+    # линии
+    for i in range(n):
+        y = y0 + i * dy
+        b.append(f'<line x1="{x0 - 130}" y1="{y}" x2="{x0 + (n - 1) * dx + 40}" '
+                 f'y2="{y}" stroke="#9ca3af" stroke-width="1.6"/>')
+    for j in range(n):
+        x = x0 + j * dx
+        b.append(f'<line x1="{x}" y1="{y0 - 20}" x2="{x}" '
+                 f'y2="{y0 + (n - 1) * dy + 40}" stroke="#9ca3af" '
+                 f'stroke-width="1.6"/>')
+
+    # узлы-мультиплексоры
+    for i in range(n):
+        for j in range(n):
+            x = x0 + j * dx
+            y = y0 + i * dy
+            hl = (i == 2 and j == 2)
+            sw = 2.8 if hl else 1.3
+            b.append(f'<rect x="{x - 17}" y="{y - 15}" width="34" height="30" '
+                     f'rx="5" fill="{AMBER[0]}" stroke="{AMBER[1]}" '
+                     f'stroke-width="{sw}"/>')
+            b.append(text(x, y + 4, "M", 11, "700", AMBER[1]))
+
+    # конфигурация scan-chain (штриховые линии вдоль строк)
+    for i in range(n):
+        y = y0 + i * dy + 22
+        b.append(f'<line x1="{x0 - 90}" y1="{y}" x2="{x0 + (n - 1) * dx + 20}" '
+                 f'y2="{y}" stroke="{GREEN[1]}" stroke-width="1.2" '
+                 f'stroke-dasharray="5 5"/>')
+
+    # выноска
+    hx, hy = x0 + 2 * dx, y0 + 2 * dy
+    b.append(poly([(hx + 18, hy), (960, hy), (960, 210)], dashed=True,
+                  head=False))
+    b.append(box(960, 170, 280, 250, "Узел = mux_rram_1level",
+                 ["N входов → N × PROG_TE",
+                  "1T1R + TGATE в каждой ветви",
+                  "blb / wl — программирование",
+                  "sram ← scan-chain ccff_rram",
+                  "",
+                  "кроссбар SB = N² таких",
+                  "мемристорных узлов"],
+                 AMBER[0], AMBER[1], title_size=13.5, line_size=11.5))
+
+    b.append(box(360, 660, 380, 60, "Конфигурация",
+                 ["scan-chain ccff_rram → sram (штриховые линии)"],
+                 GREEN[0], GREEN[1], title_size=12.5, line_size=10.5))
+    b.append(box(800, 660, 380, 60, "Программирование",
+                 ["blb / wl — адресация 1T1R-ячеек"], AMBER[0], AMBER[1],
+                 title_size=12.5, line_size=10.5))
+    b.append(text(W / 2, H - 24,
+                  "Каждый выход свитч-бокса — мультиплексор по всем входам; "
+                  "в сумме N² мемристорных узлов на SB",
+                  12.5, "400", MUTED))
+    return W, H, "".join(b)
+
+
+# ---------------------------------------------------------------------------
 # Реестр и CLI
 # ---------------------------------------------------------------------------
 DIAGRAMS = {
@@ -753,6 +939,10 @@ DIAGRAMS = {
            "Стадии Jenkins CI и гейт мемристорности"),
     "cell": ("08_rram_cell.svg", diagram_cell,
              "Схема ячейки 1T1R RRAM"),
+    "crossbar": ("09_rram_crossbar.svg", diagram_crossbar,
+                 "Кроссбар 1T1R: мемристор в каждом узле"),
+    "sb_xbar": ("10_sb_crossbar.svg", diagram_sb_crossbar,
+                "Switch box как кроссбар RRAM-мультиплексоров"),
 }
 
 

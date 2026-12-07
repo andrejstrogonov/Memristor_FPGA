@@ -377,14 +377,19 @@ bash tests/verify_rram.sh latest
 
 ## 10. Графическая демонстрация архитектуры
 
-Вся архитектура выводится графически скриптом `tools/arch_diagrams.py`
-(SVG, только стандартная библиотека Python, без graphviz):
+Вся архитектура выводится графически скриптами (SVG, только стандартная
+библиотека Python, без graphviz). Схемы 01–10 строит
+`tools/arch_diagrams.py`, реальный кроссбар 11 — `tools/render_real_crossbar.py`:
 
 ```bash
 python3 tools/arch_diagrams.py               # все схемы → docs/diagrams/
 python3 tools/arch_diagrams.py --list        # список схем
 python3 tools/arch_diagrams.py --only flow,tile,rram_mux
 python3 tools/arch_diagrams.py --out ~/diagrams
+
+python3 tools/render_real_crossbar.py        # реальный кроссбар из SRC/фикстуры
+python3 tools/render_real_crossbar.py --src latest   # по свежему прогону
+python3 tools/render_real_crossbar.py --print        # дамп разобранных структур
 ```
 
 | Схема | Файл | Что показывает |
@@ -397,6 +402,14 @@ python3 tools/arch_diagrams.py --out ~/diagrams
 | Иерархия fabric | `06_fabric_hierarchy.svg` | уровни `SRC/` вплоть до 1T1R |
 | CI Jenkins | `07_ci_pipeline.svg` | стадии сборки, flow и гейт |
 | Ячейка 1T1R | `08_rram_cell.svg` | транзистор + резистивный элемент |
+| **Кроссбар 1T1R** | `09_rram_crossbar.svg` | WL × BL, мемристор в каждом узле, sneak path |
+| **SB-кроссбар** | `10_sb_crossbar.svg` | switch box = N² RRAM-мультиплексоров |
+| **Реальный кроссбар** | `11_real_crossbar.svg` | массив 1T1R и SB, извлечённые из реального нетлиста |
+
+> Реальный кроссбар (11) строится из `SRC/` прогона; если прогона ещё нет,
+> скрипт автоматически использует приложенную фикстуру реального fabric
+> `tests/fixtures/rram_fabric/SRC` (артефакт CI-сборки #8). Это удобно для
+> демонстрации в ВМ до запуска flow.
 
 ![Сквозной маршрут](docs/diagrams/01_design_flow.svg)
 
