@@ -35,7 +35,6 @@ module fir_filter #(
         if (!rst_n) begin
             for (i = 0; i < TAPS; i = i + 1)
                 delay_line[i] <= 0;
-            dout <= 0;
         end else if (en) begin
             delay_line[0] <= din;
             for (i = 1; i < TAPS; i = i + 1)
