@@ -56,10 +56,12 @@ from 1T1R cells with `blb`/`wl` programming ports.
 
 > **Patch note (OpenFPGA 1.3.20).** Stock `master` does not generate RRAM mux
 > modules: `build_rram_mux_module` creates only a module shell and the
-> downstream `_mem` module assertion fails. The 110-line patch in
-> `kirill-patches` (build_memory_modules.cpp, build_mux_bitstream.cpp,
-> verilog_mux.cpp, mux_utils.cpp) completes RRAM mux generation. Apply it
-> before building OpenFPGA, or use an image with the patch preinstalled.
+> downstream `_mem` module assertion fails. The 160-line patch in
+> `patches/role1_run031.patch` (six core files: build_memory_modules.cpp,
+> build_mux_bitstream.cpp, verilog_mux.cpp, mux_utils.cpp,
+> build_device_bitstream.cpp, sdc_mux_utils.cpp) completes RRAM mux generation
+> and relaxes three over-strict asserts. Apply it before building OpenFPGA, or
+> use an image with the patch preinstalled (`openfpga-rram:patched`).
 
 ## Running
 
@@ -125,7 +127,8 @@ Matrix: architectures `{k4_N4 (CMOS reference), memristor}` × benchmarks
 
 ## Documentation
 
-- **[RUN_GUIDE.md](RUN_GUIDE.md)** — Complete setup & run guide for Linux Mint/Ubuntu
+- **[RUN_GUIDE.md](RUN_GUIDE.md)** — Setup & run guide for VMware + Ubuntu 24.04 (native, Docker Compose, Jenkins CI)
+- **[HELP.md](HELP.md)** — Quick reference: commands cheat sheet, FAQ, troubleshooting
 - **[MEMRISTOR_FPGA_ARTICLE_v2.md](MEMRISTOR_FPGA_ARTICLE_v2.md)** — Scientific article with references (Russian, for VGTU)
 - **[tests/README.md](tests/README.md)** — Test pyramid and the FIR bug post-mortem
 

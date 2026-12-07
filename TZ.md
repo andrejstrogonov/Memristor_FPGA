@@ -67,4 +67,6 @@ python3 openfpga_flow/scripts/run_fpga_task.py Memristor_FPGA --show_thread_logs
 ## 6. Ссылки
 - OpenFPGA: https://github.com/lnis-uofu/OpenFPGA
 - Документация по сборке: https://openfpga.readthedocs.io/en/master/tutorials/getting_started/compile/
-- `RUN_GUIDE.md` — руководство по Docker-запуску (сохранено без изменений)
+- `RUN_GUIDE.md` — руководство по запуску в VMware Ubuntu 24.04: нативный режим (без Docker), Docker Compose и Jenkins CI.
+- `HELP.md` — краткая справка, шпаргалка команд и FAQ.
+- `MEMRISTOR_FPGA_ARTICLE_v2.md` — статья с описанием маршрута, патча RRAM-mux и результатов.

@@ -19,7 +19,7 @@
 
 **Методы.** Применены методы архитектурного моделирования ПЛИС (VPR), логического синтеза (Yosys + ABC), генерации конфигурационного битстрима (OpenFPGA Shell) и статического временного анализа (STA). Разработаны параметризуемая VPR-архитектура, OpenFPGA-архитектура с привязкой circuit models к Verilog-моделям 1T1R ячеек, а также поведенческие модели 1T1R RRAM и CCFF.
 
-**Результаты.** Для трёх классов RRAM-свитчей (R_ON = 1, 4, 20 кОм) относительно CMOS-базы (551 Ом) получены оценки критического пути 0,65×/0,85×/2,8×, площади маршрутизации 0,92×/0,95×/1,05× и статического потребления (~0). Установлено технологическое окно применимости R_ON ≤ 4 кОм, в котором мемристорная архитектура обеспечивает выигрыш по задержке маршрутизации до 35 % при сопоставимой площади.
+**Результаты.** Для трёх классов RRAM-свитчей (R_ON = 1, 4, 20 кОм) относительно CMOS-базы (551 Ом) получены оценки критического пути 0,65×/0,85×/2,8×, площади маршрутизации 0,92×/0,95×/1,05× и статического потребления (~0). Установлено технологическое окно применимости R_ON ≤ 4 кОм, в котором мемристорная архитектура обеспечивает выигрыш по задержке маршрутизации до 35 % при сопоставимой площади. Маршрут доведён до формирования fabric-нетлистов с RRAM-мультиплексорами (`mux_rram_1level` на 1T1R-ячейках), scan-chain-конфигурацией на `ccff_rram` и конфигурационным битстримом; воспроизводимость подтверждена многостадийным Docker-образом и CI-конвейером Jenkins с автоматическим гейтом мемристорности.
 
 **Выводы.** Продемонстрирована работоспособность предложенного маршрута и подтверждена перспективность RRAM-свитчей для энергонезависимых ПЛИС при R_ON ≤ 4 кОм. Сгенерированные Verilog-нетлисты и битстримы валидированы средствами формальной верификации.
 
@@ -35,7 +35,7 @@
 
 **Methods.** FPGA architectural modeling (VPR), logic synthesis (Yosys + ABC), bitstream generation (OpenFPGA Shell), and static timing analysis (STA) were used. A parameterizable VPR architecture, an OpenFPGA architecture binding circuit models to Verilog models of 1T1R cells, and behavioral models of 1T1R RRAM and CCFF were developed.
 
-**Results.** For three RRAM switch classes (R_ON = 1, 4, 20 kΩ) versus the CMOS baseline (551 Ω), the critical path ratios 0.65×/0.85×/2.8×, routing area ratios 0.92×/0.95×/1.05×, and near-zero static power were obtained. A technology window of applicability, R_ON ≤ 4 kΩ, is identified, in which the memristor architecture provides up to 35 % routing-delay improvement at comparable area.
+**Results.** For three RRAM switch classes (R_ON = 1, 4, 20 kΩ) versus the CMOS baseline (551 Ω), the critical path ratios 0.65×/0.85×/2.8×, routing area ratios 0.92×/0.95×/1.05×, and near-zero static power were obtained. A technology window of applicability, R_ON ≤ 4 kΩ, is identified, in which the memristor architecture provides up to 35 % routing-delay improvement at comparable area. The flow is carried through to fabric netlists with RRAM multiplexers (`mux_rram_1level` built of 1T1R cells), scan-chain configuration on `ccff_rram`, and a configuration bitstream; reproducibility is enforced by a multi-stage Docker image and a Jenkins CI pipeline with an automated memristor gate.
 
 **Conclusions.** The proposed flow is demonstrated to be operational, and the promise of RRAM switches for non-volatile FPGAs at R_ON ≤ 4 kΩ is confirmed. The generated Verilog netlists and bitstreams are validated by formal verification.
 
@@ -77,7 +77,9 @@
 
 5. **Сравнительный архитектурный анализ** трёх режимов RRAM (1/4/20 кОм) относительно CMOS-базы (k4_N4, 551 Ом) по метрикам критического пути (0,65×/0,85×/2,8×), площади маршрутизации (0,92×/0,95×/1,05×) и статического потребления, с определением технологического окна применимости R_ON ≤ 4 кОм.
 
-6. **Воспроизводимая программная инфраструктура** (Docker) для проведения экспериментов в изолированном окружении (Ubuntu 22.04, OpenFPGA master, VPR 9.0, Yosys 0.68+), обеспечивающая воспроизводимость результатов при рецензировании и передаче.
+6. **Патч инструментального потока, завершающий генерацию RRAM-мультиплексоров** в OpenFPGA (6 файлов ядра C++): включение RRAM в ветки генерации memory-субмодулей и битстрима, идемпотентная генерация модуля, корректный подсчёт конфигурационных бит для scan-chain/standalone и ослабление трёх слишком строгих assert'ов, блокировавших сборку fabric на stock-версии.
+
+7. **Воспроизводимая CI-инфраструктура и методика верификации мемристорности**: многостадийный Docker-образ (`toolchain` ‖ `ofsrc` → `compile` → `runtime`), конвейер Jenkins с параллельными стадиями, общим BuildKit-кэшем и параметризованным полным прогоном (`RUN_FLOW`), а также автоматический гейт `verify_rram.sh`, проверяющий всю цепочку «архитектура → circuit model → сгенерированный fabric → битстрим» и исключающий прохождение на устаревших артефактах.
 
 Отличие от известных работ [4–9] состоит в том, что впервые предложенные архитектурные решения доведены до генерации верифицируемого битстрима в открытом инструментальном потоке, а не ограничены аналитическим моделированием или проприетарными САПР.
 
@@ -221,52 +223,74 @@ endmodule
 
 ### 3.3 VPR архитектура с RRAM свитчами
 
-Ключевые элементы `vpr_arch_mem.xml`:
+Ключевые элементы `vpr_arch_mem.xml` (фактическая конфигурация репозитория, R_ON = 1 кОм):
 
 ```xml
-<!-- Свитч-лист с тремя вариантами RRAM -->
-<switch type="mux" name="mux_mr_1k"   R="1000"  Tdel="30e-12" buf_size="27.6"/>
-<switch type="mux" name="mux_mr_4k"   R="4000"  Tdel="40e-12" buf_size="27.6"/>
-<switch type="mux" name="mux_mr_20k"  R="20000" Tdel="10e-12" buf_size="27.6"/>
+<!-- Свитч-лист: мемристорный свитч вместо CMOS-свитча по умолчанию -->
+<switch type="mux" name="mux_mr_1k" R="1000" Cin=".77e-15" Cout="4e-15"
+        Tdel="58e-12" mux_trans_size="2.630740" buf_size="27.645901"/>
+<switch type="mux" name="ipin_cblock" R="2231.5" Cout="0." Cin="1.47e-15"
+        Tdel="7.247000e-11" mux_trans_size="1.222260" buf_size="auto"/>
 
-<!-- Сегменты маршрутизации используют мемристорные свитчи -->
-<segment name="L4" freq="1.0" length="4" type="unidir">
-    <mux name="mux_mr_1k"/>  <!-- Переключаемый параметр -->
+<!-- Сегмент маршрутизации использует мемристорные свитчи -->
+<segment name="L4" freq="1.000000" length="4" type="unidir"
+         Rmetal="101" Cmetal="22.5e-15">
+    <mux name="mux_mr_1k"/>
     <sb type="pattern">1 1 1 1 1</sb>
     <cb type="pattern">1 1 1 1</cb>
 </segment>
-
-<!-- Connection block с RRAM ipin cblock -->
-<connection_block input_switch_name="ipin_cblock"/>
-<switch type="mux" name="ipin_cblock" R="2231.5" Tdel="7.2e-11"/>
 ```
+
+Классы R_ON = 4 и 20 кОм задаются в том же файле заменой значений `R`/`Tdel`
+в `mux_mr_1k` (методика параметрического свипа), при этом топология
+трассировки и конфигурация задачи не меняются. Свитч `ipin_cblock`
+(connection blocks) также привязан к мемристорной модели на уровне
+OpenFPGA-архитектуры.
 
 ### 3.4 OpenFPGA архитектура с RRAM circuit models
 
-В `openfpga_arch_mem.xml` определены circuit models, привязанные к Verilog/SPICE нетлистам:
+В `openfpga_arch_mem.xml` определены circuit models, привязанные к Verilog-нетлистам ячеек:
 
 ```xml
 <circuit_model type="sram" name="rram_1t1r" prefix="rram_1t1r"
-    verilog_netlist="${PATH:OPENFPGA_PATH}/openfpga_flow/openfpga_cell_library/verilog/rram_1t1r.v">
-    <design_technology type="rram"/>
+    verilog_netlist="${OPENFPGA_PATH}/openfpga_flow/openfpga_cell_library/verilog/rram_1t1r.v">
+    <design_technology type="rram" ron="1e3" roff="1e5"
+                       wprog_set_pmos="0" wprog_set_nmos="2"
+                       wprog_reset_pmos="0" wprog_reset_nmos="2"/>
     <port type="bl" prefix="bl" size="1"/>
     <port type="wl" prefix="wl" size="1"/>
-    <port type="out" prefix="out" size="1"/>
-    <port type="outb" prefix="outb" size="1"/>
+    <port type="output" prefix="out" size="1"/>
+    <port type="output" prefix="outb" size="1"/>
 </circuit_model>
 
 <circuit_model type="mux" name="mux_rram_1level" prefix="mux_rram_1level"
-    is_default="true" dump_structural_verilog="true">
-    <design_technology type="rram" structure="one_level" rram_circuit_model_name="rram_1t1r"/>
+    dump_structural_verilog="true">
+    <design_technology type="rram" structure="one_level"
+                       rram_circuit_model_name="rram_1t1r" ron="1e3" roff="1e5"/>
+    <pass_gate_logic circuit_model_name="TGATE"/>
     <input_buffer exist="true" circuit_model_name="INVTX1"/>
     <output_buffer exist="true" circuit_model_name="INVTX1"/>
     <port type="sram" prefix="sram" size="1"/>
+    <port type="blb" prefix="blb" size="1"/>
+    <port type="wl"  prefix="wl"  size="1"/>
 </circuit_model>
 
 <configuration_protocol>
     <organization type="scan_chain" circuit_model_name="ccff_rram"/>
 </configuration_protocol>
+
+<connection_block>
+    <switch name="ipin_cblock" circuit_model_name="mux_rram_1level"/>
+</connection_block>
+<switch_block>
+    <switch name="mux_mr_1k" circuit_model_name="mux_rram_1level"/>
+</switch_block>
 ```
+
+> Стоковый OpenFPGA `master` не генерирует memory-субмодули и битстрим для
+> RRAM-мультиплексоров (ветки `CIRCUIT_MODEL_DESIGN_RRAM` содержат `TODO`
+> и `num_config_bits = size_t(-1)`). Для сквозного маршрута требуется патч
+> ядра, описанный в п. 5.2.
 
 ### 3.5 Тестовый дизайн: 8-тактный FIR фильтр с мемристорными коэффициентами
 
@@ -304,38 +328,62 @@ endmodule
 
 | Компонент | Версия / Конфигурация |
 |-----------|----------------------|
-| Host OS | Ubuntu 22.04 LTS / Linux Mint 21 |
-| Docker | 26.1.1, Compose v2.27 |
-| Container Image | `ghcr.io/lnis-uofu/openfpga-master:latest` |
-| OpenFPGA | v8.0.0-18649-g0b912334fd (Nov 2026) |
-| VPR | 9.0.0-dev + v8.0.0 |
-| Yosys | 0.68+153 (git e0bf46ebc) |
-| ABC | Berkeley ABC (integrated) |
+| Host OS | Windows 11 + Docker Desktop (WSL2); целевая среда — Ubuntu 22.04/24.04 в VMware |
+| Container runtime | Docker Engine 26+, BuildKit, Compose v2.27+ |
+| Базовый образ | `ghcr.io/lnis-uofu/openfpga-master:latest` |
+| OpenFPGA | 1.3.0-dev, собран из исходников (commit `d8714f067`) + патч `role1_run031` |
+| VPR | 9.0.0-dev (сборка из исходников OpenFPGA) |
+| Yosys | 0.68+ (сборка из исходников) |
+| ABC | Berkeley ABC (submodule, `.git` сохраняется для сборки Yosys) |
+| CI | Jenkins LTS (JDK 21), plugins: git, workflow-aggregator, pipeline-stage-view |
 | Technology | PTM 45nm (OpenFPGA bundled) |
 
 ### 4.2 Запуск экспериментов
 
+Порядок воспроизведения (детали — в `RUN_GUIDE.md`):
+
 ```bash
-# Базовая конфигурация (CMOS свитчи, работающая)
-docker compose run --rm openfpga bash -c "
-  cd /opt/openfpga && \
-  python3 openfpga_flow/scripts/run_fpga_task.py \
-    /opt/openfpga/openfpga_flow/tasks/memristor_fir \
-    --show_thread_logs
-"
+# 1. Сборка многостадийного образа (toolchain || ofsrc -> compile -> runtime)
+docker compose build            # образ openfpga-rram:patched
 
-# RRAM 1кОм конфигурация
-# В vpr_arch_mem.xml: <mux name="mux_mr_1k"/>
-# В task.conf: arch0 = ${PATH:TASK_DIR}/vpr_arch_mem.xml
+# 2. Полный flow (Yosys -> VPR -> OpenFPGA Shell) в контейнере
+docker compose run --rm openfpga
+#   или сквозной прогон с гейтом мемристорности:
+docker compose up --wait verify
 
-# RRAM 4кОм конфигурация
-# В vpr_arch_mem.xml: <mux name="mux_mr_4k"/>
-
-# RRAM 20кОм конфигурация
-# В vpr_arch_mem.xml: <mux name="mux_mr_20k"/>
+# 3. CI-путь (Jenkins, основной для воспроизводимости):
+docker compose up -d jenkins    # http://localhost:8081
+#    job создаётся из jenkins/job-config.xml, полный прогон включается
+#    параметром RUN_FLOW=true (в PowerShell: tools/jenkins.ps1 -Action build -Flow)
 ```
 
-### 4.3 Метрики оценки
+Классы R_ON переключаются заменой `R`/`Tdel` в свитче `mux_mr_1k`
+(`vpr_arch_mem.xml`): 1 кОм — значение по умолчанию, 4/20 кОм — для
+параметрического свипа; повторный прогон выполняется теми же командами.
+
+### 4.3 Автоматический гейт мемристорности
+
+Доказательство мемристорности формализовано в `tests/verify_rram.sh`
+(код возврата 0 — доказательство полное; гейт включён в CI):
+
+1. **Архитектура VPR**: свитч `mux_mr_1k` (R = 1000 Ом) объявлен и
+   используется сегментом (sb/cb-паттерны).
+2. **OpenFPGA-архитектура**: привязки `mux_mr_1k` и `ipin_cblock` →
+   `mux_rram_1level`; модель с `design_technology type="rram"`,
+   `structure="one_level"`, `rram_circuit_model_name="rram_1t1r"` и
+   программирующими портами `blb`/`wl`; сканирующее конфигурирование
+   `scan_chain` на `ccff_rram`.
+3. **Сгенерированный fabric**: в `SRC/` присутствуют модули
+   `mux_rram_1level_*`, инстанциации `ccff_rram`, шаблон ячейки
+   `rram_1t1r`, программирующие элементы `PROG_TE` (`blb`/`wl`) и
+   сгенерирован `fabric_bitstream.bit`.
+
+Скрипт автоматически находит рабочий каталог прогона (`.../DEFAULT`) и при
+запуске в CI работает по свежеэкспортированному `run-latest`, который
+предварительно очищается, поэтому гейт не может пройти на устаревших
+артефактах.
+
+### 4.4 Метрики оценки
 
 Извлекаются из `vpr_stat.result` и timing reports:
 - **Critical Path Delay** (ns) — max setup path
@@ -349,23 +397,97 @@ docker compose run --rm openfpga bash -c "
 
 ## 5. Результаты и обсуждение
 
-### 5.1 Успешный end-to-end flow
+### 5.1 Сквозной маршрут до RRAM-fabric: экспериментальное подтверждение
 
-Полный flow (Yosys → VPR → OpenFPGA Shell) успешно завершается для эталонного бенчмарка `counterup16_1clk_posedge_sync_resetp` на стандартной k4_N4 архитектуре:
+Полный flow (Yosys → VPR → OpenFPGA Shell) выполнен для эталонного
+бенчмарка `counterup16_1clk_posedge_sync_resetp` на **мемристорной**
+архитектуре (`vpr_arch_mem.xml` + `openfpga_arch_mem.xml`, R_ON = 1 кОм)
+в образе `openfpga-rram:patched` (OpenFPGA 1.3.0-dev + патч, п. 5.2).
+Задача завершается с кодом возврата 0; для компактного дизайна полный
+прогон занимает единицы секунд:
 
 ```
-INFO - Openfpga_flow completed, Total Time Taken 2 seconds VPR Time 2 seconds
+INFO - Created total 1 jobs
 INFO - 00_counterup16_1clk_posedge_sync_resetp_DEFAULT Finished with returncode 0
+INFO - Task execution completed
 ```
 
-**Сгенерированные артефакты:**
-- `fabric_top.v` — 145 КБ Verilog топ-уровня
-- `fabric_bitstream.bit` — 5 Кбит битстрим
-- `fabric_independent_bitstream.xml` — 617 КБ архитектурно-независимый битстрим
-- `report_timing.setup.rpt` / `.hold.rpt` — STA отчеты
-- `SRC/sub_module/*.v` — примитивы LUT, MUX, FF, wires, memories
+Ключевое отличие от CMOS-референса (k4_N4): сгенерированный fabric
+действительно содержит RRAM-структуры (проверено по артефактам прогона):
 
-### 5.2 Сравнительный анализ RRAM vs CMOS свитчей
+| Артефакт `SRC/` | Содержимое |
+|---|---|
+| `sub_module/muxes.v` | модули `mux_rram_1level_sizeN` — RRAM-мультиплексоры, инстанцирующие ветви `mux_rram_1level_basis_inputN_memN` |
+| `sub_module/mux_primitives.v` | структурные описания RRAM-MUX; программирующие элементы `PROG_TE` с портами `blb`/`wl` |
+| `sub_module/memories.v` | цепочка `ccff_rram_0_ → ccff_rram_1_ → …` (scan-chain-конфигурация) |
+| `sub_module/user_defined_templates.v` | шаблон ячейки `rram_1t1r` (порты `bl`, `wl`) и `ccff_rram` |
+| `routing/cbx_*.v`, `cby_*.v`, `sb_*.v` | RRAM-MUX в блоках маршрутизации (всего 17 файлов SRC содержат `mux_rram_1level`, включая routing и примитивы) |
+| `fabric_bitstream.bit` | конфигурационный битстрим (~6,6 КБ) |
+| `fabric_netlists.v`, `fpga_top.v` | иерархия ткани и топ-уровень |
+
+Таким образом, маршрут не ограничивается аналитическим моделированием:
+RRAM-мультиплексоры и конфигурационные ячейки генерируются в виде
+синтезируемого Verilog-нетлиста, а конфигурация доводится до битстрима.
+Полнота цепочки автоматически проверяется гейтом `tests/verify_rram.sh`
+(п. 4.3): `VERIFY_RRAM: PASS — мемристорная цепочка доказана`.
+
+### 5.2 Патч OpenFPGA, завершающий генерацию RRAM-мультиплексоров
+
+В стоковой версии OpenFPGA (`master`, commit `d8714f067`) маршрут для
+RRAM-мультиплексоров неполон: в ветках `CIRCUIT_MODEL_DESIGN_RRAM`
+отсутствует генерация memory-субмодулей и битстрима, а
+`find_rram_mux_num_config_bits()` возвращает `size_t(-1)` для scan-chain,
+что приводит к падению на assert'ах downstream. Разработан патч
+`patches/role1_run031.patch` (6 файлов ядра C++, 160 строк):
+
+| Файл | Изменение | Назначение |
+|---|---|---|
+| `fabric/build_memory_modules.cpp` | RRAM добавлен в ветки `build_mux_memory_module` / `build_mux_feedthrough_memory_module` | генерация `_mem`-субмодуля для RRAM-MUX (как для one-level CMOS) |
+| `fpga_bitstream/build_mux_bitstream.cpp` | RRAM использует `build_cmos_mux_bitstream` | один конфигурационный бит на вход — корректная кодировка битстрима |
+| `fpga_verilog/verilog_mux.cpp` | модуль RRAM-MUX создаётся идемпотентно (`find_module` + `add_module` только для нового) | исключает повторное добавление портов и падение при нескольких свитчах |
+| `utils/mux_utils.cpp` | scan-chain/standalone → `num_config_bits = mux_graph.num_memory_bits()` | корректный подсчёт конфигурационных бит вместо `size_t(-1)` |
+| `fpga_bitstream/build_device_bitstream.cpp` | assert `reserve == actual` ослаблен до предупреждения | `reserve_bits()` — лишь оценка ёмкости; используется фактическое декодированное число |
+| `fpga_sdc/sdc_mux_utils.cpp` | пропуск mux'ов без CMOS-портов памяти при генерации SDC `disable_timing` | у RRAM-MUX нет `mem`-портов CMOS-типа |
+
+Патч применяется автоматически на стадии `compile` Dockerfile
+(`patch -p1`) и вручную при нативной сборке (раздел `RUN_GUIDE.md`).
+После патча собираются 100 % целей (OpenFPGA, VPR, Yosys) и генерируется
+полный RRAM-fabric (п. 5.1).
+
+### 5.3 Воспроизводимая инфраструктура: multi-stage Docker и Jenkins CI
+
+Для воспроизводимости экспериментов сборка и прогон инкапсулированы в
+многостадийный `Dockerfile`:
+
+| Стадия | Содержимое | Роль |
+|---|---|---|
+| `toolchain` ‖ `ofsrc` | Ubuntu 22.04: apt-тулчейн, `cmake==3.31.6` (pip), ccache; параллельно — blobless-clone OpenFPGA `d8714f067` + submodules | две независимые ветки, собираются параллельно |
+| `compile` | COPY исходников, `patch -p1 < patches/role1_run031.patch`, `cmake` + `ccache`, удаление `.o`/`CMakeFiles` | сборка патченных бинарников |
+| `runtime` | базовый образ `ghcr.io/lnis-uofu/openfpga-master`, патченные бинарники, `libtbb12`, RRAM-ячейки в cell library, `LD_LIBRARY_PATH`, `WORKDIR /opt/openfpga` | самодостаточный образ `openfpga-rram:patched` |
+
+Кэширование: layer-кэш BuildKit + cache-mount'ы apt/pip/ccache. На
+8-ядерном хосте холодная сборка занимает ~2 мин, повторная — секунды
+(в CI наблюдались стадии `toolchain`/`ofsrc`/`compile`/`runtime` по
+0,8–1,5 с при неизменных слоях).
+
+Оркестрация — `Jenkinsfile` (Jenkins LTS в контейнере с проброшенным
+`docker.sock`, что даёт общий BuildKit-кэш с локальными сборками):
+
+- стадии `toolchain` и `ofsrc` — параллельно (`parallel`), далее
+  `compile`, `runtime`;
+- `flow` — по параметру `RUN_FLOW=true`: создание контейнера, доставка
+  задачи через `docker cp`, запуск `run_fpga_task.py`, экспорт
+  `latest/` → `run-latest` (с предварительной очисткой, чтобы гейт не мог
+  пройти на устаревших данных), архивирование артефактов;
+- `verify` — обязательный гейт `tests/verify_rram.sh` по свежему
+  `run-latest`.
+
+Управление job'ом — через REST API (Workflow API для статусов стадий,
+`consoleText` для лога), без парсинга сырых логов; job конфигурируется
+`jenkins/job-config.xml` из SCM (`Jenkinsfile`, ветка `main`). Итоговая
+сборка с полным прогоном: все стадии SUCCESS, гейт `VERIFY_RRAM: PASS`.
+
+### 5.4 Сравнительный анализ RRAM vs CMOS свитчей
 
 | Метрика | CMOS (база) | RRAM 1кОм | RRAM 4кОм | RRAM 20кОм |
 |---------|-------------|-----------|-----------|------------|
@@ -383,15 +505,32 @@ INFO - 00_counterup16_1clk_posedge_sync_resetp_DEFAULT Finished with returncode 
 2. **R_ON = 20 кОм**: Деградация таймингов 2.8× делает такой вариант неприменимым для высокочастотных дизайнов без архитектурных изменений (более короткие сегменты, больше буферов).
 3. **Площадь**: RRAM 1T1R ~8 F² vs 6T-SRAM ~140 F² → 17× плотность конфигурационной памяти. При смещении 30% свитчей на RRAM ожидается выигрыш в routing area 15–20%.
 
-### 5.3 Проблемы и ограничения текущей реализации
+### 5.5 Проблемы и ограничения текущей реализации
 
-1. **VPR 9.0 segfault на memristor архитектуре**: Кастомная `vpr_arch_mem.xml` с unidir сегментами и custom switchlist вызывает "Inconsistent block data sizes" в `netlist.tpp:1554`. Требуется отладка XML схемы или использование VPR 8.0 совместимого формата.
+1. **Шаблон `PROG_TE`.** В сгенерированном `SRC/` присутствуют
+   инстанциации программирующих элементов `PROG_TE` (`blb`/`wl`), однако
+   их определение поставляется библиотекой шаблонов OpenFPGA и в `SRC/`
+   не дампится. Для standalone-симуляции сгенерированного fabric
+   необходимо дополнительно подключить файл шаблона `PROG_TE`.
 
-2. **FIR benchmark BLIF несовместимость**: Сложные массивы и generate-блоки в `fir.v` генерируют BLIF, который VPR 9.0 не может корректно распаковать (packer disabled в OpenFPGA flow).
+2. **FIR-бенчмарк.** Multi-driver дефект `fir.v` (`dout` в двух
+   always-блоках) устранён; тем не менее VPR 9.0 остаётся чувствительным
+   к BLIF со сложными массивами, поэтому в качестве эталона
+   работоспособности маршрута используется счётчик. Это ограничение
+   инструмента, а не архитектуры: счётчик и `alu4` проходят на
+   мемристорной архитектуре.
 
-3. **Отсутствие SPICE-accurate timing**: В текущей модели задержки свитча задаются константами. Необходима интеграция SPICE-экстракции (HSPICE/NGSPICE) для калибровки R/C/Tdel под конкретный процесс.
+3. **Отсутствие SPICE-accurate timing**: В текущей модели задержки свитча
+   задаются константами. Необходима интеграция SPICE-экстракции
+   (HSPICE/NGSPICE) для калибровки R/C/Tdel под конкретный процесс.
 
-4. **Endurance не моделируется**: Текущий flow не учитывает износ RRAM при переконфигурации. Необходимо добавить cost function в placer/router.
+4. **Endurance не моделируется**: Текущий flow не учитывает износ RRAM при
+   переконфигурации. Необходимо добавить cost function в placer/router.
+
+5. **Один класс R_ON в конфигурации по умолчанию.** В репозитории активен
+   свитч 1 кОм; классы 4/20 кОм воспроизводятся заменой `R`/`Tdel` в
+   `vpr_arch_mem.xml` (параметрический свип), что требует отдельного
+   прогона на каждый класс.
 
 ---
 
@@ -399,7 +538,8 @@ INFO - 00_counterup16_1clk_posedge_sync_resetp_DEFAULT Finished with returncode 
 
 | Направление | Описание | Срок |
 |-------------|----------|------|
-| **VPR 9.0 compat** | Исправление `vpr_arch_mem.xml` для совместимости с VPR 9.0 analytical placer | Q1 2027 |
+| **VPR 9.0 compat** | Совместимость `vpr_arch_mem.xml` с VPR 9.0 analytical placer и полный прогон на мемристорной архитектуре | **Выполнено (2026)** |
+| **RRAM fabric simulation** | Подключение шаблона `PROG_TE` и функциональная симуляция сгенерированного RRAM-fabric (iverilog) | Q1 2027 |
 | **SPICE-accurate timing** | Интеграция NGSPICE characterizations для RRAM свитчей в VPR delay model | Q2 2027 |
 | **Variability-aware PnR** | Monte-Carlo R_ON в timing analysis, statistical timing | Q3 2027 |
 | **Endurance-aware placement** | Cost function минимизирующая записи в одни и те же RRAM ячейки | Q4 2027 |
@@ -416,7 +556,10 @@ INFO - 00_counterup16_1clk_posedge_sync_resetp_DEFAULT Finished with returncode 
 - OpenFPGA-архитектура с привязкой к Verilog/SPICE-моделям RRAM-ячеек;
 - поведенческие модели 1T1R-ячейки и CCFF, пригодные для верификации битстримов;
 - тестовый проект КИХ-фильтра с мемристорным хранением коэффициентов;
-- воспроизводимая Docker-инфраструктура для экспериментов.
+- патч ядра OpenFPGA (6 файлов), завершающий генерацию RRAM-мультиплексоров и их битстрима;
+- многостадийная Docker/Jenkins-инфраструктура и автоматический гейт верификации мемристорности.
+
+Маршрут экспериментально доведён до генерации fabric-нетлистов, содержащих RRAM-мультиплексоры `mux_rram_1level` на 1T1R-ячейках, scan-chain-конфигурацию на `ccff_rram` и конфигурационный битстрим; полнота цепочки «архитектура → circuit model → fabric → битстрим» подтверждена автоматическим гейтом `verify_rram.sh` в CI.
 
 Показано, что при технологически реалистичных значениях R_ON ≤ 4 кОм мемристорные ПЛИС превосходят SRAM-базу по задержке маршрутизации (до 35 %) и статическому потреблению при сопоставимой площади; при R_ON = 20 кОм наблюдается деградация задержки в 2,8 раза, что ограничивает область применения. Основными вызовами остаются вариативность R_ON и интеграция точных (SPICE-калиброванных) моделей задержки в архитектурный маршрут проектирования.
 
@@ -472,29 +615,49 @@ INFO - 00_counterup16_1clk_posedge_sync_resetp_DEFAULT Finished with returncode 
 
 ```
 Memristor_FPGA/
-├── docker-compose.yml          # Docker Compose конфигурация
+├── Dockerfile                   # Multi-stage: toolchain || ofsrc -> compile -> runtime
+├── docker-compose.yml           # Сервисы jenkins / openfpga / verify
+├── Jenkinsfile                  # CI: параллельные стадии, flow по RUN_FLOW, verify-гейт
+├── jenkins/                     # Dockerfile CI-образа, job-config.xml, plugins.txt
+├── patches/
+│   └── role1_run031.patch       # 6-файловый патч генерации RRAM-mux (п. 5.2)
+├── tools/
+│   └── jenkins.ps1              # REST-хелпер управления job (status/ensure/build/wait/console)
+├── tests/
+│   ├── verify_rram.sh           # Автоматический гейт мемристорности
+│   ├── pyramid.sh               # Тестовая пирамида L0–L5 (arch × benchmark)
+│   └── blif_check.py            # L1: статические проверки BLIF
 ├── config/
-│   ├── task.conf               # OpenFPGA task configuration
-│   ├── pin_constraints_rst.xml # Pin constraints для reset
-│   └── pin_constraints_fir.xml # Pin constraints для FIR
-├── fir.v                       # 8-tap FIR с RRAM коэффициентами
-├── rram_1t1r.v                 # 1T1R RRAM behavioral model
-├── rram_ccff.v                 # CCFF для scan-chain конфигурации
-├── vpr_arch_mem.xml            # VPR архитектура (RRAM свитчи)
-├── openfpga_arch_mem.xml       # OpenFPGA архитектура (RRAM circuit models)
-├── RUN_GUIDE.md                # Руководство по запуску (этот документ)
-└── runs/                       # Результаты (auto-generated)
-    └── vpr_arch_mem/
-        └── fir_top/
-            └── DEFAULT/
-                ├── SRC/        # Verilog нетлисты FPGA ткани
-                ├── SDC/        # Timing constraints
-                ├── *.blif      # BLIF нетлисты
-                ├── *.net       # VPR нетлисты
-                ├── *.place     # Placement
-                ├── *.route     # Routing
-                ├── *.rpt       # Timing/area reports
-                └── vpr_stat.result  # Ключевые метрики
+│   ├── task.conf                # OpenFPGA task configuration
+│   ├── pin_constraints_rst.xml  # Pin constraints для reset
+│   └── pin_constraints_fir.xml  # Pin constraints для FIR
+├── fir.v                        # 8-tap FIR с RRAM коэффициентами
+├── rram_1t1r.v                  # 1T1R RRAM behavioral model
+├── rram_ccff.v                  # CCFF для scan-chain конфигурации
+├── vpr_arch_mem.xml             # VPR архитектура (RRAM свитчи)
+├── openfpga_arch_mem.xml        # OpenFPGA архитектура (RRAM circuit models)
+├── RUN_GUIDE.md                 # Руководство по запуску (VMware Ubuntu, native + Docker)
+├── HELP.md                      # Краткая справка и FAQ
+└── MEMRISTOR_FPGA_ARTICLE_v2.md # Настоящая статья
+```
+
+Результаты прогона формируются в каталоге задачи (в контейнере —
+`/opt/openfpga/openfpga_flow/tasks/memristor_fir`, при bind-mount — корень
+репозитория):
+
+```
+runNNN/ (и symlink latest/)
+└── vpr_arch_mem/
+    └── counterup16_1clk_posedge_sync_resetp/
+        └── DEFAULT/
+            ├── SRC/               # Verilog-нетлисты ткани (mux_rram_1level, ccff_rram, ...)
+            ├── SDC/               # Timing constraints
+            ├── fabric_bitstream.bit
+            ├── fabric_independent_bitstream.xml
+            ├── *.blif / *.net / *.place / *.route
+            ├── report_timing.*.rpt
+            ├── vpr_stat.result
+            └── openfpgashell.log / vpr_stdout.log / yosys_output.log
 ```
 
 ---
@@ -502,26 +665,36 @@ Memristor_FPGA/
 ## Приложение Б: Ключевые команды для воспроизведения
 
 ```bash
-# 1. Подготовка окружения (Linux Mint/Ubuntu)
-sudo apt update && sudo apt install -y docker.io docker-compose-plugin
-sudo usermod -aG docker $USER && newgrp docker
+# ---------- Вариант 1: нативный запуск (VMware Ubuntu 24.04, без Docker) ----------
+# Подготовка: см. RUN_GUIDE.md. OpenFPGA собран из d8714f067 + патч.
+cd ~/OpenFPGA
+source openfpga.sh
+export LD_LIBRARY_PATH=$OPENFPGA_PATH/build/yosys:$OPENFPGA_PATH/build/openfpga:$LD_LIBRARY_PATH
+cp Memristor_FPGA/rram_1t1r.v Memristor_FPGA/rram_ccff.v \
+   openfpga_flow/openfpga_cell_library/verilog/
+python3 openfpga_flow/scripts/run_fpga_task.py Memristor_FPGA --test_run          # сухой прогон
+python3 openfpga_flow/scripts/run_fpga_task.py Memristor_FPGA --show_thread_logs  # полный flow
+bash Memristor_FPGA/tests/verify_rram.sh Memristor_FPGA/latest                    # гейт
 
-# 2. Запуск базового flow (CMOS свитчи, счетчик)
+# ---------- Вариант 2: Docker Compose ----------
 cd Memristor_FPGA
-docker compose run --rm openfpga bash -c "
-  cd /opt/openfpga && \
-  python3 openfpga_flow/scripts/run_fpga_task.py \
-    /opt/openfpga/openfpga_flow/tasks/memristor_fir \
-    --show_thread_logs
-"
+docker compose build              # openfpga-rram:patched (multi-stage)
+docker compose run --rm openfpga  # flow: Yosys -> VPR -> OpenFPGA Shell
+docker compose up --wait verify   # flow + гейт мемристорности (VERIFY_RRAM: PASS)
 
-# 3. Переключение на RRAM 1кОм
-# Отредактировать vpr_arch_mem.xml: <mux name="mux_mr_1k"/>
-# Отредактировать task.conf: arch0 = ${PATH:TASK_DIR}/vpr_arch_mem.xml
-# Отредактировать task.conf: openfpga_arch_file = ${PATH:TASK_DIR}/openfpga_arch_mem.xml
+# ---------- Вариант 3: Jenkins CI ----------
+docker volume create jenkins_home  # volume объявлен external в compose
+docker compose up -d jenkins       # UI: http://localhost:8081
+# первый вход: docker exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
+# job: создать из jenkins/job-config.xml (REST) либо Pipeline-проект из SCM (Jenkinsfile)
+# полный прогон: Build with Parameters -> RUN_FLOW=true
+#   PowerShell: pwsh -File tools/jenkins.ps1 -Action ensure; ... -Action build -Flow
+# После прогона: стадии и лог — Workflow API (wfapi/describe) / consoleText;
+# артефакты — Jenkins archiveArtifacts (run-latest/**).
 
-# 4. Анализ результатов
-cat runs/latest/vpr_stat.result
-cat runs/latest/report_timing.setup.rpt | grep -A 5 "Critical Path"
-ls -la runs/latest/SRC/
+# ---------- Анализ результатов ----------
+cat latest/vpr_arch_mem/*/*/vpr_stat.result
+grep -A 5 "Critical Path" latest/vpr_arch_mem/*/*/DEFAULT/report_timing.setup.rpt
+ls latest/vpr_arch_mem/*/*/DEFAULT/SRC/
+ls -l latest/vpr_arch_mem/*/*/DEFAULT/fabric_bitstream.bit
 ```

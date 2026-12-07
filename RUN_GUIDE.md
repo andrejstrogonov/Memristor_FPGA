@@ -1,288 +1,387 @@
-# Руководство по запуску проекта OpenFPGA через Docker Compose на Linux Mint / Ubuntu
+# Руководство по запуску Memristor_FPGA в VMware (Ubuntu 24.04 LTS)
 
-## Требования
+Полный маршрут `RTL → VPR (place & route) → OpenFPGA Shell → fabric +
+битстрим` для ПЛИС с мемристорными (1T1R RRAM) коммутационными элементами.
 
-### Системные требования
-- **ОС**: Linux Mint 21+ / Ubuntu 22.04+ (или любой дистрибутив с поддержкой Docker)
-- **Docker**: версии 24.0+
-- **Docker Compose**: версии 2.20+ (plugin или standalone)
-- **RAM**: минимум 8 ГБ (рекомендуется 16+ ГБ)
-- **Диск**: минимум 10 ГБ свободного места
-- **CPU**: x86_64 (поддержка AVX2 желательна для Yosys/ABC)
+Документ описывает три способа запуска:
 
-### Установка Docker и Docker Compose
+| Способ | Когда использовать | Docker | Время первого запуска |
+|---|---|---|---|
+| **A. Нативный** (основной по ТЗ) | ВМ Ubuntu 24.04 без Docker | не нужен | ~40–60 мин (сборка OpenFPGA) |
+| **B. Docker Compose** | Воспроизводимый прогон в ВМ | нужен | ~3–5 мин (кэш) |
+| **C. Jenkins CI** | Полный CI-пайплайн + гейт мемристорности | нужен | ~2 мин после прогрева кэша |
+
+Варианты A и B выполняют один и тот же flow и дают одни и те же
+артефакты; вариант C дополнительно автоматизирует сборку и проверку.
+
+---
+
+## 1. Создание виртуальной машины в VMware
+
+### 1.1. Требования
+
+| Ресурс | Минимум | Рекомендуется |
+|---|---|---|
+| CPU | 2 ядра (x86_64) | 4 ядра |
+| RAM | 8 ГБ | **16 ГБ** |
+| Диск | 40 ГБ | 80 ГБ (thin provisioning) |
+| Сеть | NAT | NAT |
+| Виртуализация | VT-x/AMD-V включена в BIOS хоста | — |
+
+> Сборка OpenFPGA (Yosys + ABC + VPR + OpenFPGA) требует много RAM на
+> параллельную компиляцию. При 8 ГБ используйте `-j2`; при 16 ГБ — `-j4`.
+
+### 1.2. Создание ВМ (VMware Workstation Pro/Player)
+
+1. Скачайте ISO **Ubuntu 24.04.x LTS Desktop** (или Server) с
+   https://releases.ubuntu.com/24.04/.
+2. `File → New Virtual Machine → Typical`:
+   - установщик: ISO-образ Ubuntu 24.04;
+   - имя: `Memristor-FPGA-Ubuntu`;
+   - диск: 80 ГБ, «Store virtual disk as a single file»;
+   - `Customize Hardware`: CPU 4, RAM 16384 МБ, сеть NAT.
+3. В настройках ВМ (`VM → Settings`):
+   - `Processors`: включите **Virtualize Intel VT-x/EPT or AMD-V/RVI**;
+   - `Display`: снимите **Accelerate 3D graphics** (не требуется для CLI);
+   - `Options → VMware Tools`: включите синхронизацию времени.
+4. Установите Ubuntu (минимальная установка, пользователь `kirill` или
+   свой), затем:
+   ```bash
+   sudo apt update && sudo apt upgrade -y
+   sudo apt install -y open-vm-tools open-vm-tools-desktop git curl
+   ```
+   Перезагрузите ВМ — буфер обмена и общие папки заработают.
+5. Сделайте снапшот «Clean Ubuntu» (`VM → Snapshot → Take Snapshot`).
+
+> **Важно:** клонируйте репозиторий **внутри ВМ** (`git clone`), а не
+> копируйте каталог zip-архивом из Windows: при копировании symlink
+> `latest` превращается в каталог, что ломает `run_fpga_task.py`
+> (`IsADirectoryError: 'latest'`). Если это уже произошло — см. § 7.
+
+---
+
+## 2. Способ A — нативный запуск (без Docker)
+
+### 2.1. Системные зависимости (Ubuntu 24.04)
 
 ```bash
-# Обновление пакетов
-sudo apt update && sudo apt upgrade -y
+sudo apt install -y \
+  build-essential cmake ninja-build ccache patch git perl pkg-config \
+  autoconf automake tcl tcl-dev tk tk-dev flex bison gawk wget curl \
+  ca-certificates swig libgtest-dev libcapnp-dev capnproto \
+  libboost-all-dev libeigen3-dev libxml2-dev libxml++2.6-dev \
+  libtbb-dev libffi-dev zlib1g-dev libreadline-dev libevent-dev \
+  libjson-c-dev python3 python3-pip iverilog
+```
 
-# Установка зависимостей
-sudo apt install -y ca-certificates curl gnupg lsb-release
+Python-зависимости flow-скриптов (в Ubuntu 24.04 действует PEP 668):
 
-# Добавление официального GPG ключа Docker
-sudo install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-sudo chmod a+r /etc/apt/keyrings/docker.gpg
+```bash
+pip3 install --break-system-packages envyaml humanize coloredlogs pyverilog
+```
 
-# Добавление репозитория Docker
-echo \
-  "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
-  https://download.docker.com/linux/ubuntu \
-  $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | \
-  sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+### 2.2. Сборка OpenFPGA с патчем RRAM-mux
 
-# Установка Docker Engine + Compose plugin
+Стоковый OpenFPGA не генерирует memory-субмодули и битстрим для
+RRAM-мультиплексоров — для сквозного маршрута обязателен патч
+`patches/role1_run031.patch` (6 файлов ядра, см. п. 5.2 статьи).
+
+```bash
+# 1) Исходники (закреплённый коммит, из которого собран официальный образ)
+cd ~
+git clone https://github.com/lnis-uofu/OpenFPGA.git
+cd ~/OpenFPGA
+git checkout d8714f067
+git submodule update --init --recursive
+# ВАЖНО: .git сабмодуля abc не удалять — его требует YosysAbcSubmodule.cmake
+
+# 2) Проект (можно клонировать куда угодно; ниже — внутрь ~/OpenFPGA)
+cd ~/OpenFPGA
+git clone https://github.com/andrejstrogonov/Memristor_FPGA.git
+
+# 3) Патч (проверка + применение)
+cd ~/OpenFPGA
+git apply --check Memristor_FPGA/patches/role1_run031.patch && \
+  git apply Memristor_FPGA/patches/role1_run031.patch
+
+# 4) Сборка (Yosys, ABC, VPR, OpenFPGA)
+make all -j"$(nproc)"        # на 4 ядрах ~40–60 мин, повторно — быстрее
+```
+
+Проверка, что всё собралось:
+
+```bash
+ls build/openfpga/openfpga build/vpr/vpr build/yosys/yosys
+```
+
+### 2.3. Модели RRAM-ячеек в библиотеке клеток
+
+Аналог docker-bind-mount (см. `docker-compose.yml`) при нативном запуске
+заменяется копированием:
+
+```bash
+cp ~/OpenFPGA/Memristor_FPGA/rram_1t1r.v \
+   ~/OpenFPGA/Memristor_FPGA/rram_ccff.v \
+   ~/OpenFPGA/openfpga_flow/openfpga_cell_library/verilog/
+```
+
+### 2.4. Запуск flow
+
+```bash
+cd ~/OpenFPGA
+source openfpga.sh
+export LD_LIBRARY_PATH=$OPENFPGA_PATH/build/yosys:$OPENFPGA_PATH/build/openfpga:$LD_LIBRARY_PATH
+
+# сухой прогон (проверка команд без выполнения)
+python3 openfpga_flow/scripts/run_fpga_task.py Memristor_FPGA --test_run
+
+# полный flow: Yosys -> VPR -> OpenFPGA Shell
+python3 openfpga_flow/scripts/run_fpga_task.py Memristor_FPGA --show_thread_logs
+```
+
+Успешное завершение — строка вида:
+
+```
+00_counterup16_1clk_posedge_sync_resetp_DEFAULT Finished with returncode 0
+Task execution completed
+```
+
+### 2.5. Проверка артефактов и гейт мемристорности
+
+```bash
+cd ~/OpenFPGA/Memristor_FPGA
+RUN=$(ls -d run[0-9]* | tail -n1)          # или latest (symlink)
+ls "$RUN"/vpr_arch_mem/*/*/DEFAULT/SRC/
+ls -l "$RUN"/vpr_arch_mem/*/*/DEFAULT/fabric_bitstream.bit
+
+bash tests/verify_rram.sh latest
+# ожидаемо: VERIFY_RRAM: PASS — мемристорная цепочка доказана
+```
+
+Очистка прогонов:
+
+```bash
+python3 openfpga_flow/scripts/run_fpga_task.py Memristor_FPGA --remove_run_dir all
+```
+
+---
+
+## 3. Способ B — Docker Compose в ВМ
+
+### 3.1. Установка Docker Engine + Compose plugin
+
+```bash
 sudo apt update
-sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-
-# Добавление пользователя в группу docker (перелогиниться после!)
+sudo apt install -y ca-certificates curl gnupg
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | \
+  sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+sudo chmod a+r /etc/apt/keyrings/docker.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
+https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" | \
+  sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt update
+sudo apt install -y docker-ce docker-ce-cli containerd.io \
+  docker-buildx-plugin docker-compose-plugin
 sudo usermod -aG docker $USER
-newgrp docker
+newgrp docker           # или перелогиниться
+docker run --rm hello-world
 ```
 
-### Проверка установки
+### 3.2. Сборка и прогон
+
 ```bash
-docker --version
-# Docker version 26.x.x, build xxx
+cd ~/Memristor_FPGA          # клон репозитория внутри ВМ
 
-docker compose version
-# Docker Compose version v2.27.x
+docker compose build          # multi-stage: toolchain || ofsrc -> compile -> runtime
+docker compose run --rm openfpga        # только flow
+docker compose up --wait verify         # flow + гейт мемристорности
 ```
+
+Структура образа (4 стадии): `toolchain` (apt/pip/cmake/ccache) и `ofsrc`
+(клон OpenFPGA `d8714f067` + submodules) собираются параллельно; `compile`
+накатывает патч и собирает инструменты; `runtime` — официальный образ +
+патченные бинарники + RRAM-ячейки. Повторные сборки ускоряются layer-кэшем
+и cache-mount'ами apt/pip/ccache.
+
+Результаты появляются в каталоге проекта (bind-mount в
+`.../tasks/memristor_fir`): `runNNN/` и symlink `latest/`, внутри —
+`vpr_arch_mem/<bench>/DEFAULT/{SRC,fabric_bitstream.bit,...}`.
 
 ---
 
-## Структура проекта
+## 4. Способ C — Jenkins CI в ВМ
 
-```
-F:\Kirill\Memristor_FPGA\                    # Корневая директория проекта
-├── docker-compose.yml                    # Конфигурация Docker Compose
-├── config/
-│   ├── task.conf                         # Конфигурация OpenFPGA flow
-│   ├── pin_constraints_rst.xml           # Pin constraints для reset
-│   └── pin_constraints_fir.xml           # Pin constraints для FIR (опционально)
-├── fir.v                                 # RTL: FIR фильтр с мемристорными коэффициентами
-├── rram_1t1r.v                           # Verilog модель 1T1R RRAM ячейки
-├── rram_ccff.v                           # Verilog модель CCFF (configuration flip-flop)
-├── vpr_arch_mem.xml                      # VPR архитектура (мемристорная)
-├── openfpga_arch_mem.xml                 # OpenFPGA архитектура (мемристорная)
-└── runs/                                 # Результаты генерации (создаются автоматически)
-    └── vpr_arch_mem/
-        └── fir_top/
-            └── DEFAULT/
-                ├── SRC/                  # Verilog нетлисты FPGA ткани
-                ├── SDC/                  # Timing constraints
-                ├── fabric_bitstream.bit  # Битстрим конфигурации
-                ├── *.blif                # BLIF нетлисты
-                ├── *.net                 # VPR нетлисты
-                ├── *.place               # Placement файлы
-                ├── *.route               # Routing файлы
-                ├── *.rpt                 # Timing/area отчеты
-                └── vpr_stdout.log        # Лог VPR
-```
+### 4.1. Запуск Jenkins
 
----
-
-## Запуск проекта
-
-### 1. Клонирование / копирование проекта
 ```bash
-# Если проект в git репозитории
-git clone <repository_url>
-cd Memristor_FPGA
-
-# Или просто скопируйте папку Memristor_FPGA в домашнюю директорию
-cp -r /путь/к/Memristor_FPGA ~/Memristor_FPGA
 cd ~/Memristor_FPGA
+docker volume create jenkins_home     # volume объявлен external в compose
+docker compose up -d jenkins
+docker logs -f jenkins                # дождаться "Jenkins is fully up and running"
 ```
 
-### 2. Базовый запуск (полный flow: Yosys → VPR → OpenFPGA Shell)
-```bash
-# Первый запуск: сборка multi-stage образа (кэшируется при повторных сборках)
-docker compose build
+Первый вход:
 
-# Запуск в интерактивном режиме с логами
-docker compose run --rm openfpga bash -c "
-  cd /opt/openfpga && \
-  python3 openfpga_flow/scripts/run_fpga_task.py \
-    /opt/openfpga/openfpga_flow/tasks/memristor_fir \
-    --show_thread_logs
-"
+```bash
+docker exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
 ```
 
-### 3. Тестовый прогон (dry-run, без выполнения)
+Откройте `http://<IP-ВМ>:8081`, введите пароль, создайте администратора
+(или оставьте `admin` + задайте пароль). Плагины `git`,
+`workflow-aggregator`, `pipeline-stage-view` уже предустановлены образом
+`jenkins/`; при необходимости установите их через `Manage Jenkins →
+Plugins`.
+
+Создайте API-токен: `admin → Configure → API Token → Add new Token`.
+
+### 4.2. Создание job (REST, из `jenkins/job-config.xml`)
+
 ```bash
-docker compose run --rm openfpga bash -c "
-  cd /opt/openfpga && \
-  python3 openfpga_flow/scripts/run_fpga_task.py \
-    /opt/openfpga/openfpga_flow/tasks/memristor_fir \
-    --test_run
-"
+export J=http://localhost:8081 U=admin T=<API-TOKEN>
+COOKIE=$(mktemp)
+CRUMB=$(curl -s -c "$COOKIE" -u "$U:$T" "$J/crumbIssuer/api/json" \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["crumb"])')
+
+# создать job (если уже существует — обновить config.xml)
+curl -fsS -b "$COOKIE" -u "$U:$T" -H "Jenkins-Crumb: $CRUMB" \
+  -H "Content-Type: application/xml" --data-binary @jenkins/job-config.xml \
+  "$J/createItem?name=memristor-fpga" || \
+curl -fsS -b "$COOKIE" -u "$U:$T" -H "Jenkins-Crumb: $CRUMB" \
+  -H "Content-Type: application/xml" --data-binary @jenkins/job-config.xml \
+  "$J/job/memristor-fpga/config.xml"
 ```
 
-### 4. Запуск с сохранением артефактов
-```bash
-# Результаты автоматически сохраняются в ./runs/ на хосте
-# благодаря volume mount в docker-compose.yml
+Либо в UI: `New Item → Pipeline → Pipeline script from SCM`, SCM Git —
+`https://github.com/andrejstrogonov/Memristor_FPGA.git`, ветка `*/main`,
+script path `Jenkinsfile`.
 
-# После завершения проверьте результаты:
-ls -la runs/*/vpr_arch_mem/fir_top/DEFAULT/
+### 4.3. Полный прогон с гейтом
+
+```bash
+curl -s -b "$COOKIE" -u "$U:$T" -H "Jenkins-Crumb: $CRUMB" -X POST \
+  "$J/job/memristor-fpga/buildWithParameters?RUN_FLOW=true"
+
+# статус стадий (Workflow API)
+curl -s -u "$U:$T" "$J/job/memristor-fpga/lastBuild/wfapi/describe" | python3 -m json.tool
+
+# хвост лога
+curl -s -u "$U:$T" "$J/job/memristor-fpga/lastBuild/consoleText" | tail -n 40
 ```
 
-### 5. Очистка старых запусков
+Или в UI: `memristor-fpga → Build with Parameters → RUN_FLOW=true → Build`.
+
+Стадии: `toolchain` ‖ `ofsrc` → `compile` → `runtime` → `flow` →
+`verify`. Артефакты (`run-latest/**`) архивируются Jenkins'ом, гейт
+`verify` обязан вывести `VERIFY_RRAM: PASS`.
+
+> Jenkins-контейнер использует проброшенный `/var/run/docker.sock`, поэтому
+> сборка образов идёт на хосте ВМ и делит BuildKit-кэш с локальными
+> сборками (повторные стадии — секунды).
+
+---
+
+## 5. Что считается успехом
+
+| Проверка | Ожидаемый результат |
+|---|---|
+| Код возврата flow | `0` (`Finished with returncode 0`) |
+| `fabric_bitstream.bit` | существует, размер ~6 КБ |
+| `SRC/muxes.v` | модули `mux_rram_1level_sizeN` |
+| `SRC/mux_primitives.v` | структурные RRAM-MUX + элементы `PROG_TE` (`blb`/`wl`) |
+| `SRC/memories.v` | цепочка `ccff_rram_0_ → ccff_rram_1_ → …` |
+| `SRC/user_defined_templates.v` | шаблон `rram_1t1r` |
+| Гейт `tests/verify_rram.sh` | `VERIFY_RRAM: PASS`, exit code 0 |
+
+Просмотр ключевых метрик:
+
 ```bash
-# Удалить все run* директории
-docker compose run --rm openfpga bash -c "
-  cd /opt/openfpga/openfpga_flow/tasks/memristor_fir && \
-  python3 openfpga_flow/scripts/run_fpga_task.py \
-    /opt/openfpga/openfpga_flow/tasks/memristor_fir \
-    --remove_run_dir all
-"
+D=$(ls -d latest/vpr_arch_mem/*/*/DEFAULT 2>/dev/null | head -n1)
+cat "$D/vpr_stat.result"
+grep -A5 'Critical Path' "$D/report_timing.setup.rpt"
 ```
 
 ---
 
-## Конфигурация бенчмарков
+## 6. Переключение классов R_ON
 
-### Используемый бенчмарк (по умолчанию): 16-битный счетчик
-```ini
-# config/task.conf
-[BENCHMARKS]
-bench0 = ${PATH:OPENFPGA_PATH}/openfpga_flow/benchmarks/ubm/simple_registers/counters/counterup16_1clk_posedge_sync_resetp/counterup16_1clk_posedge_sync_resetp.v
+Класс сопротивления задаётся свитчем `mux_mr_1k` в `vpr_arch_mem.xml`:
 
-[SYNTHESIS_PARAM]
-bench0_top = counterup16_1clk_posedge_sync_resetp
-bench0_openfpga_pin_constraints_file = ${PATH:TASK_DIR}/config/pin_constraints_rst.xml
+```xml
+<switch type="mux" name="mux_mr_1k" R="1000" Tdel="58e-12" .../>
 ```
 
-### Переключение на FIR фильтр (мемристорный)
-```ini
-# В config/task.conf раскомментируйте:
-[BENCHMARKS]
-bench0 = ${PATH:TASK_DIR}/fir.v,${PATH:TASK_DIR}/rram_1t1r.v
-
-[SYNTHESIS_PARAM]
-bench0_top = fir_top
-bench0_openfpga_pin_constraints_file = ${PATH:TASK_DIR}/config/pin_constraints_fir.xml
-
-[ARCHITECTURES]
-arch0 = ${PATH:TASK_DIR}/vpr_arch_mem.xml
-
-[OpenFPGA_SHELL]
-openfpga_arch_file = ${PATH:TASK_DIR}/openfpga_arch_mem.xml
-```
-
-> ⚠️ **Примечание**: FIR бенчмарк с массивами требует VPR архитектуру с поддержкой unidir сегментов. Текущая версия VPR 9.0 в контейнере может вызывать segfault на сложных BLIF. Используйте счетчик для проверки работоспособности flow.
-Исправлено https://github.com/andrejstrogonov/Memristor_FPGA/issues/1
+Для свипа замените `R`/`Tdel` (например, `R="4000" Tdel="40e-12"` для
+4 кОм, `R="20000" Tdel="10e-12"` для 20 кОм) и повторите прогон. Остальные
+файлы менять не нужно; гейт проверяет архитектуру и fabric заново.
 
 ---
 
-## Архитектуры
+## 7. Troubleshooting
 
-| Архитектура | VPR файл | OpenFPGA файл | Описание |
-|-------------|----------|---------------|----------|
-| **k4_N4 (стандартная)** | `k4_N4_tileable_40nm.xml` | `k4_N4_40nm_cc_openfpga.xml` | 4-LUT, N=4, работающая база |
-| **Мемристорная (custom)** | `vpr_arch_mem.xml` | `openfpga_arch_mem.xml` | 4-LUT + RRAM свитчи (эксперимент) |
+| Симптом | Причина | Решение |
+|---|---|---|
+| `IsADirectoryError: [Errno 21] 'latest'` | symlink `latest` стал каталогом (перенос zip из Windows) | `rm -rf latest` и повторить; впредь клонировать через git внутри ВМ |
+| `libyosys.so: cannot open shared object file` | не задан `LD_LIBRARY_PATH` | `source openfpga.sh` + `export LD_LIBRARY_PATH=$OPENFPGA_PATH/build/yosys:$OPENFPGA_PATH/build/openfpga:$LD_LIBRARY_PATH` |
+| `patch` не применяется | не тот коммит/уже применён | `git checkout d8714f067`, `git apply --check <patch>`; при «already applied» — `git checkout -- openfpga/src` и повторить |
+| Ошибка `cmake >= 3.28` | старый cmake | `pip3 install --break-system-packages "cmake==3.31.6"` (или apt-версия ≥3.28) |
+| `Inconsistent block data sizes` (VPR) | VPR 9.0 и BLIF со сложными массивами (FIR) | используйте эталонный счётчик; это известное ограничение инструмента, не архитектуры |
+| `permission denied` на `/var/run/docker.sock` | пользователь не в группе docker | `sudo usermod -aG docker $USER && newgrp docker`; для Jenkins-контейнера образ работает от root |
+| `external volume "jenkins_home" not found` | compose объявляет volume внешним | `docker volume create jenkins_home` |
+| Порт 8081 занят | конфликт портов | измените маппинг в `docker-compose.yml` (`"18081:8080"`) |
+| Jenkins отвечает 403 на POST | отсутствует/просрочен crumb | используйте одну cookie-сессию для crumb и запроса (см. § 4.2) |
+| Скрипт падает на `\r` | CRLF-переводы строк (файл из Windows) | `sed -i 's/\r$//' tests/*.sh` или `dos2unix` |
+| Не хватает памяти при сборке | мало RAM/параллелизма | уменьшите `-j`, увеличьте RAM ВМ до 16 ГБ |
+| Мало места на диске | образы Docker + сборка | `docker system prune -a`, увеличьте диск ВМ |
+| Медленный первый прогон | холодный кэш | ожидаемо; повторные прогоны — секунды |
 
 ---
 
-## Полезные команды
+## 8. Полезные команды
 
-### Просмотр логов последнего запуска
 ```bash
-docker compose run --rm openfpga bash -c "
-  cat /opt/openfpga/openfpga_flow/tasks/memristor_fir/runs/latest/vpr_stdout.log
-"
-```
+# Docker: состояние и очистка
+docker compose ps
+docker compose logs -f jenkins
+docker compose down                 # остановить сервисы (volume сохраняется)
+docker system df                    # занятое место
+docker system prune -a              # очистка неиспользуемых образов/кэша
 
-### Проверка таймингов
-```bash
-docker compose run --rm openfpga bash -c "
-  cat /opt/openfpga/openfpga_flow/tasks/memristor_fir/runs/latest/report_timing.setup.rpt | head -50
-"
-```
+# Jenkins: перезапуск и лог
+docker compose restart jenkins
+docker logs --tail 100 jenkins
 
-### Просмотр сгенерированного Verilog
-```bash
-docker compose run --rm openfpga bash -c "
-  ls -la /opt/openfpga/openfpga_flow/tasks/memristor_fir/runs/latest/SRC/
-  cat /opt/openfpga/openfpga_flow/tasks/memristor_fir/runs/latest/SRC/fpga_top.v | head -100
-"
-```
+# Нативный flow: очистка прогонов
+python3 openfpga_flow/scripts/run_fpga_task.py Memristor_FPGA --remove_run_dir all
 
-### Интерактивная оболочка в контейнере
-```bash
-docker compose run --rm -it openfpga bash
-# Внутри контейнера:
-cd /opt/openfpga/openfpga_flow/tasks/memristor_fir
-# Ручное исследование файлов
+# Гейт мемристорности вручную
+bash tests/verify_rram.sh latest
 ```
 
 ---
 
-## Troubleshooting
+## 9. Ограничения и известные вопросы
 
-### Ошибка: "Inconsistent block data sizes"
-- **Причина**: VPR 9.0 несовместимость с генерируемым BLIF для сложных дизайнов (FIR с массивами)
-- **Решение**: Используйте простые бенчмарки (счетчики) или обновите VPR до версии с фиксом
-
-### Ошибка: "libyosys.so: cannot open shared object file"
-- **Причина**: LD_LIBRARY_PATH не установлен
-- **Решение**: Уже исправлено в `docker-compose.yml` через `environment: LD_LIBRARY_PATH`
-
-### Ошибка: "permission denied" на volume mounts
-```bash
-# На Linux может потребоваться:
-sudo chown -R $USER:$USER ~/Memristor_FPGA
-# Или запуск с --user root (в docker-compose.yml)
-```
-
-### Контейнер не запускается / OOM
-```bash
-# Увеличьте лимиты Docker:
-# Docker Desktop → Settings → Resources → Memory: 8-16 GB
-# На Linux: проверьте docker system df, очистите неиспользуемые образы
-docker system prune -a
-```
-
-### Проблемы с путями Windows ↔ Linux
-- В `task.conf` используются `${PATH:TASK_DIR}` и `${PATH:OPENFPGA_PATH}` — они корректно резолвятся внутри контейнера
-- Пути в `docker-compose.yml` указаны в формате хоста (Windows), Docker Desktop автоматически мапит их
+- **`PROG_TE`**: в сгенерированном `SRC/` есть инстанциации
+  программирующих элементов `PROG_TE` (`blb`/`wl`), но их определение
+  поставляется библиотекой шаблонов OpenFPGA и в `SRC/` не дампится. Для
+  standalone-симуляции fabric нужно дополнительно подключить файл шаблона.
+- **FIR-бенчмарк**: multi-driver дефект `fir.v` исправлен, но VPR 9.0
+  остаётся чувствительным к BLIF со сложными массивами. Эталон
+  работоспособности маршрута — `counterup16_1clk_posedge_sync_resetp`
+  (и `alu4`).
+- **SPICE-точность задержек** и **endurance** пока не моделируются —
+  см. раздел 6 статьи (планы работ).
 
 ---
 
-## Результаты генерации
+## 10. Ссылки
 
-После успешного завершения в `runs/latest/` будут:
-
-| Файл | Описание |
-|------|----------|
-| `SRC/fpga_top.v` | Топ-уровень Verilog FPGA ткани |
-| `SRC/sub_module/*.v` | Примитивы: LUT, MUX, FF, wires, memories |
-| `fabric_bitstream.bit` | Битстрим конфигурации (plain text) |
-| `fabric_independent_bitstream.xml` | Архитектурно-независимый битстрим |
-| `fabric_hierarchy.txt` | Иерархия модулей ткани |
-| `*.blib` | BLIF нетлисты (pre/post synthesis) |
-| `*.net` | VPR нетлисты |
-| `*.place`, `*.route` | Placement & Routing файлы |
-| `report_timing.setup/hold.rpt` | Static Timing Analysis отчеты |
-| `vpr_stat.result` | Ключевые метрики (CLB, IO, channel width, timing) |
-
----
-
-## Следующие шаги для исследования
-
-1. **Сравнение архитектур**: Запустите flow с `arch0 = vpr_arch_mem.xml` и сравните `vpr_stat.result`
-2. **Power analysis**: Включите `power_analysis = true` в `[GENERAL]`
-3. **Spice export**: `spice_output = true` для экспорта SPICE нетлистов
-4. **Channel width sweep**: Добавьте `[SCRIPT_PARAM_MIN_ROUTE_CHAN_WIDTH]` с разными `vpr_route_chan_width`
-5. **Мемристорные параметры**: Модифицируйте `R`, `Tdel` в `switchlist` для моделирования 1кОм / 4кОм / 20кОм RRAM
-
----
-
-## Ссылки
-
-- **OpenFPGA репозиторий**: https://github.com/lnis-uofu/OpenFPGA
-- **VTR (Verilog-to-Routing)**: https://github.com/verilog-to-routing/vtr-verilog-to-routing
-- **Yosys**: https://github.com/YosysHQ/yosys
-- **Docker Hub образ**: https://ghcr.io/lnis-uofu/openfpga-master
-- **Документация OpenFPGA**: https://openfpga.readthedocs.io/
+- Репозиторий проекта: https://github.com/andrejstrogonov/Memristor_FPGA
+- OpenFPGA: https://github.com/lnis-uofu/OpenFPGA
+- Документация OpenFPGA: https://openfpga.readthedocs.io/
+- VTR/VPR: https://github.com/verilog-to-routing/vtr-verilog-to-routing
+- Yosys: https://github.com/YosysHQ/yosys
+- Базовый образ: https://ghcr.io/lnis-uofu/openfpga-master
+- Статья: `MEMRISTOR_FPGA_ARTICLE_v2.md`
+- Краткая справка и FAQ: `HELP.md`
