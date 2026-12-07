@@ -13,6 +13,7 @@
 | **L3** | VPR pack + P&R | `vpr_stdout.log` | Есть `Routing took` |
 | **L4** | OpenFPGA Shell | генерация | `SRC/fpga_top.v` + `fabric_bitstream.bit` |
 | **L5** | Верификация (iverilog) | end_flow_with_test | Тестбенч прошёл (включается `RUN_SIM=1`) |
+| **RRAM** | Доказательство мемристорности | `tests/verify_rram.sh` | Цепочка `mux_mr_1k → mux_rram_1level → rram_1t1r/ccff_rram` подтверждена и в XML, и в сгенерированном fabric |
 
 ## Запуск (в VM Ubuntu)
 
@@ -28,6 +29,23 @@ bash tests/pyramid.sh "$HOME/OpenFPGA" "$(pwd)/Memristor_FPGA"
 
 Матрица: архитектуры `{k4_N4 (CMOS-референс), memristor (vpr_arch_mem + openfpga_arch_mem)}`
 × бенчмарки `{counter, alu4, fir_top}`.
+
+## Гейт verify_rram.sh
+
+```bash
+bash tests/verify_rram.sh latest   # или каталог конкретного прогона
+```
+
+Проверяет сквозную цепочку:
+
+1. `vpr_arch_mem.xml` — свитч `mux_mr_1k` объявлен и используется.
+2. `openfpga_arch_mem.xml` — `mux_mr_1k → mux_rram_1level` (switch_block +
+   connection_block), модель содержит `design_technology type="rram"` и порты
+   `blb`/`wl`, конфигурация — scan-chain на `ccff_rram`.
+3. Сгенерированный fabric (`SRC/`) — инстанциации `mux_rram_1level`,
+   `ccff_rram`, `rram_1t1r`, наличие `fabric_bitstream.bit`.
+
+Код возврата 0 — все доказательства на месте; гейт можно ставить в CI.
 
 ## Известные результаты (прогоны run026–run036)
 

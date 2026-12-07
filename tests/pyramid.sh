@@ -26,6 +26,9 @@ mkdir -p "$OUT"
 
 source "$OF/openfpga.sh" >/dev/null 2>&1 || true
 export LD_LIBRARY_PATH="$OF/build/yosys:$OF/build/openfpga:${LD_LIBRARY_PATH:-}"
+# Кастомные RRAM-ячейки должны лежать в библиотеке OpenFPGA
+# (openfpga_arch_mem.xml ссылается на ${OPENFPGA_PATH}/openfpga_cell_library/verilog/)
+cp -f "$PROJ/rram_1t1r.v" "$PROJ/rram_ccff.v" "$OF/openfpga_flow/openfpga_cell_library/verilog/"
 FLOW="$OF/openfpga_flow/scripts/run_fpga_flow.py"
 MISC="$OF/openfpga_flow/misc"
 PC_EMPTY="$OF/openfpga_flow/openfpga_pin_constraints/pin_constraints_empty.xml"

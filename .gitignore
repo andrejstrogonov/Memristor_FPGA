@@ -2,6 +2,10 @@
 run*/
 latest
 
+# Артефакты тестовой пирамиды
+tests/out/
+tests/results_*.csv
+
 # Артефакты сборки/симуляции внутри run-директорий
 obj_dir*/
 sim_*
