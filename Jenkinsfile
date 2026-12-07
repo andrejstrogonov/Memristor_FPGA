@@ -57,8 +57,9 @@ pipeline {
                         sh "docker cp $WORKSPACE $cid:/opt/openfpga/$TASK"
                         rc = sh(script: "docker start -a $cid", returnStatus: true)
                     } finally {
-                        // выгружаем результат до удаления контейнера — даже при падении
-                        sh(script: "docker cp $cid:/opt/openfpga/$TASK/latest/. run-latest", returnStatus: true)
+                        // выгружаем результат до удаления контейнера — даже при падении;
+                        // каталог чистим, чтобы гейт не мог пройти на старых данных
+                        sh(script: "rm -rf run-latest && docker cp $cid:/opt/openfpga/$TASK/latest/. run-latest", returnStatus: true)
                         sh "docker rm -f $cid"
                     }
                     archiveArtifacts artifacts: 'run-latest/**', allowEmptyArchive: true
