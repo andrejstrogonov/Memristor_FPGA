@@ -193,6 +193,12 @@ OpenFPGA Shell (example_without_ace_script.openfpga)
 Результаты: Verilog нетлисты, битстрим, SDC, timing reports
 ```
 
+![Сквозной маршрут проектирования](docs/diagrams/01_design_flow.svg)
+
+*Рис. 1. Сквозной маршрут RTL → Yosys → VPR → OpenFPGA Shell; внизу —
+конфигурация задачи, архитектуры, модели RRAM и автоматический гейт
+мемристорности (генерируется `tools/arch_diagrams.py`).*
+
 ### 3.2 Модель 1T1R RRAM ячейки
 
 **Verilog поведенческая модель (`rram_1t1r.v`):**
@@ -247,6 +253,12 @@ endmodule
 (connection blocks) также привязан к мемристорной модели на уровне
 OpenFPGA-архитектуры.
 
+![Сетка ПЛИС и RRAM-свитчи](docs/diagrams/02_vpr_tile.svg)
+
+*Рис. 2. Сетка 5×5 (3×3 CLB + IO-кольцо): switch boxes и connection
+blocks используют свитч `mux_mr_1k` (R = 1 кОм), привязанный к
+RRAM-модели `mux_rram_1level`.*
+
 ### 3.4 OpenFPGA архитектура с RRAM circuit models
 
 В `openfpga_arch_mem.xml` определены circuit models, привязанные к Verilog-нетлистам ячеек:
@@ -292,7 +304,43 @@ OpenFPGA-архитектуры.
 > и `num_config_bits = size_t(-1)`). Для сквозного маршрута требуется патч
 > ядра, описанный в п. 5.2.
 
-### 3.5 Тестовый дизайн: 8-тактный FIR фильтр с мемристорными коэффициентами
+![Привязка архитектуры к circuit models](docs/diagrams/05_arch_binding.svg)
+
+*Рис. 3. Привязка VPR-свитчей (`mux_mr_1k`, `ipin_cblock`) к circuit
+models OpenFPGA (`mux_rram_1level`), конфигурационного протокола — к
+`ccff_rram`, и к Verilog-моделям клеток.*
+
+### 3.5 Структура RRAM-мультиплексора и цепочка конфигурации
+
+One-level RRAM-мультиплексор строится из N ветвей `PROG_TE`: каждая
+ветвь содержит pass-гейт (TGATE) и ячейку 1T1R, программируемую по линиям
+`blb`/`wl`; конфигурационный бит каждой ветви поступает из scan-chain
+(`mem_out`). В сгенерированном нетлисте это отражается модулями
+`mux_rram_1level_sizeN` → `mux_rram_1level_basis_inputN_memN` →
+`PROG_TE`.
+
+![Структура RRAM-мультиплексора](docs/diagrams/03_rram_mux.svg)
+
+*Рис. 4. Структура one-level RRAM-мультиплексора: N ветвей `PROG_TE`,
+общая выходная шина с буфером `INVTX1`, программирующие линии
+`blb`/`wl` и конфигурация pass-гейтов от scan-chain.*
+
+Конфигурирование выполняется последовательной цепочкой `ccff_rram`
+(scan-chain): биты сдвигаются от `ccff_head` к `ccff_tail`, а каждый
+элемент выдаёт `mem_out` на управление pass-гейтами мультиплексоров.
+
+![Цепочка конфигурации ccff_rram](docs/diagrams/04_scan_chain.svg)
+
+*Рис. 5. Цепочка конфигурации `ccff_rram` (scan-chain): глобальные
+`p_reset`/`p_set`/`prog_clk`, последовательная загрузка и выдача
+конфигурационных битов в fabric.*
+
+![Схема ячейки 1T1R](docs/diagrams/08_rram_cell.svg)
+
+*Рис. 6. Ячейка 1T1R: транзистор доступа + резистивный элемент;
+программирование по `bl`/`wl`, чтение — `out`/`outb`.*
+
+### 3.6 Тестовый дизайн: 8-тактный FIR фильтр с мемристорными коэффициентами
 
 `fir.v` реализует свертку с коэффициентами, хранящимися в массиве 1T1R ячеек:
 
@@ -425,6 +473,12 @@ INFO - Task execution completed
 | `fabric_bitstream.bit` | конфигурационный битстрим (~6,6 КБ) |
 | `fabric_netlists.v`, `fpga_top.v` | иерархия ткани и топ-уровень |
 
+![Иерархия сгенерированного fabric](docs/diagrams/06_fabric_hierarchy.svg)
+
+*Рис. 7. Иерархия сгенерированного fabric (`SRC/`): RRAM-структуры
+присутствуют на всех уровнях — от `fpga_top` до ячейки 1T1R; слева —
+конфигурационная цепочка `ccff_rram` и битстрим.*
+
 Таким образом, маршрут не ограничивается аналитическим моделированием:
 RRAM-мультиплексоры и конфигурационные ячейки генерируются в виде
 синтезируемого Verilog-нетлиста, а конфигурация доводится до битстрима.
@@ -481,6 +535,12 @@ RRAM-мультиплексоров неполон: в ветках `CIRCUIT_MOD
   пройти на устаревших данных), архивирование артефактов;
 - `verify` — обязательный гейт `tests/verify_rram.sh` по свежему
   `run-latest`.
+
+![CI-конвейер Jenkins](docs/diagrams/07_ci_pipeline.svg)
+
+*Рис. 8. CI-конвейер Jenkins: параллельные `toolchain`/`ofsrc` → `compile`
+→ `runtime` → `flow` (по `RUN_FLOW`) → `verify`; общий BuildKit-кэш через
+проброшенный `docker.sock`.*
 
 Управление job'ом — через REST API (Workflow API для статусов стадий,
 `consoleText` для лога), без парсинга сырых логов; job конфигурируется
@@ -698,3 +758,32 @@ grep -A 5 "Critical Path" latest/vpr_arch_mem/*/*/DEFAULT/report_timing.setup.rp
 ls latest/vpr_arch_mem/*/*/DEFAULT/SRC/
 ls -l latest/vpr_arch_mem/*/*/DEFAULT/fabric_bitstream.bit
 ```
+
+---
+
+## Приложение В: графическая демонстрация архитектуры
+
+Все схемы статьи генерируются скриптом `tools/arch_diagrams.py` (только
+стандартная библиотека Python, без внешних зависимостей) в каталог
+`docs/diagrams/`:
+
+```bash
+python3 tools/arch_diagrams.py               # все схемы → docs/diagrams/
+python3 tools/arch_diagrams.py --list        # список схем
+python3 tools/arch_diagrams.py --only flow,tile,rram_mux,scan_chain
+python3 tools/arch_diagrams.py --out /tmp/diagrams
+```
+
+| Файл | Содержание | Рисунок в статье |
+|---|---|---|
+| `01_design_flow.svg` | сквозной маршрут RTL → Yosys → VPR → OpenFPGA Shell | Рис. 1 |
+| `02_vpr_tile.svg` | сетка 5×5: CLB/IO, каналы, SB/CB с RRAM-свитчем | Рис. 2 |
+| `03_rram_mux.svg` | структура one-level RRAM-мультиплексора (`PROG_TE`, `blb`/`wl`) | Рис. 4 |
+| `04_scan_chain.svg` | цепочка конфигурации `ccff_rram` (scan-chain) | Рис. 5 |
+| `05_arch_binding.svg` | привязка VPR-свитчей к circuit models и клеткам | Рис. 3 |
+| `06_fabric_hierarchy.svg` | иерархия сгенерированного fabric (`SRC/`) | Рис. 7 |
+| `07_ci_pipeline.svg` | стадии Jenkins CI и гейт мемристорности | Рис. 8 |
+| `08_rram_cell.svg` | схема ячейки 1T1R RRAM | Рис. 6 |
+
+Схемы оформлены как самостоятельные SVG (открываются в браузере и
+встраиваются в презентации); галерея с пояснениями — `docs/diagrams/README.md`.

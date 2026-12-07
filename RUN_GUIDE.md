@@ -375,7 +375,40 @@ bash tests/verify_rram.sh latest
 
 ---
 
-## 10. Ссылки
+## 10. Графическая демонстрация архитектуры
+
+Вся архитектура выводится графически скриптом `tools/arch_diagrams.py`
+(SVG, только стандартная библиотека Python, без graphviz):
+
+```bash
+python3 tools/arch_diagrams.py               # все схемы → docs/diagrams/
+python3 tools/arch_diagrams.py --list        # список схем
+python3 tools/arch_diagrams.py --only flow,tile,rram_mux
+python3 tools/arch_diagrams.py --out ~/diagrams
+```
+
+| Схема | Файл | Что показывает |
+|---|---|---|
+| Сквозной маршрут | `docs/diagrams/01_design_flow.svg` | RTL → Yosys → VPR → OpenFPGA Shell → артефакты |
+| Сетка ПЛИС | `02_vpr_tile.svg` | CLB/IO, каналы, SB/CB с RRAM-свитчем |
+| RRAM-мультиплексор | `03_rram_mux.svg` | ветви `PROG_TE`, `blb`/`wl`, конфигурация |
+| Scan-chain | `04_scan_chain.svg` | цепочка `ccff_rram` и `mem_out` |
+| Привязка моделей | `05_arch_binding.svg` | VPR-свитчи → circuit models → клетки |
+| Иерархия fabric | `06_fabric_hierarchy.svg` | уровни `SRC/` вплоть до 1T1R |
+| CI Jenkins | `07_ci_pipeline.svg` | стадии сборки, flow и гейт |
+| Ячейка 1T1R | `08_rram_cell.svg` | транзистор + резистивный элемент |
+
+![Сквозной маршрут](docs/diagrams/01_design_flow.svg)
+
+*Сквозной маршрут (Рис. 1 статьи). Полная галерея с пояснениями —
+[`docs/diagrams/README.md`](docs/diagrams/README.md).*
+
+Открыть схемы можно в браузере или VS Code (`File → Open`), а также
+вставить в презентацию как SVG (масштабируются без потери качества).
+
+---
+
+## 11. Ссылки
 
 - Репозиторий проекта: https://github.com/andrejstrogonov/Memristor_FPGA
 - OpenFPGA: https://github.com/lnis-uofu/OpenFPGA

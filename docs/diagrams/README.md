@@ -1,0 +1,90 @@
+# Графическая демонстрация архитектуры Memristor_FPGA
+
+Все схемы генерируются скриптом [`tools/arch_diagrams.py`](../../tools/arch_diagrams.py)
+(SVG, только стандартная библиотека Python) и встраиваются в статью,
+руководство и README.
+
+## Регенерация
+
+```bash
+python3 tools/arch_diagrams.py                     # все схемы → docs/diagrams/
+python3 tools/arch_diagrams.py --list              # список схем
+python3 tools/arch_diagrams.py --only flow,tile    # выборочно
+python3 tools/arch_diagrams.py --out /tmp/diagrams # в другой каталог
+```
+
+На Windows: `python tools\arch_diagrams.py`.
+
+---
+
+## 1. Сквозной маршрут проектирования
+
+![Сквозной маршрут](01_design_flow.svg)
+
+RTL (счётчик/fir.v + модели RRAM) → Yosys + ABC → VPR 9.0 (pack/place/route)
+→ OpenFPGA Shell (link arch, build fabric, build bitstream, write Verilog)
+→ артефакты `SRC/` и `fabric_bitstream.bit`. Внизу — конфигурация задачи,
+архитектуры, модели RRAM и автоматический гейт мемристорности.
+
+## 2. Сетка ПЛИС и RRAM-свитчи
+
+![Сетка ПЛИС](02_vpr_tile.svg)
+
+Сетка 5×5 (3×3 CLB + IO-кольцо). Каналы трассировки CHANX/CHANY, switch
+boxes (SB) и connection blocks (CB) используют свитч `mux_mr_1k`
+(R = 1 кОм), привязанный к модели `mux_rram_1level` (RRAM 1T1R).
+
+## 3. Привязка архитектуры к circuit models
+
+![Привязка архитектуры](05_arch_binding.svg)
+
+VPR-свитчи (`mux_mr_1k`, `ipin_cblock`) → привязки OpenFPGA
+(`switch_block`, `connection_block`) → circuit models (`mux_rram_1level`,
+`rram_1t1r`, `ccff_rram`) → Verilog-модели клеток. Внизу — роль патча
+`role1_run031.patch`.
+
+## 4. Структура one-level RRAM-мультиплексора
+
+![Структура RRAM-мультиплексора](03_rram_mux.svg)
+
+N ветвей `PROG_TE` (pass-гейт TGATE + ячейка 1T1R), общая выходная шина с
+буфером `INVTX1`, программирующие линии `blb`/`wl` и конфигурация
+pass-гейтов от scan-chain.
+
+## 5. Цепочка конфигурации ccff_rram
+
+![Цепочка конфигурации](04_scan_chain.svg)
+
+Scan-chain: `ccff_head` → `ccff_rram_0` → `ccff_rram_1` → … →
+`ccff_tail`; глобальные `p_reset`/`p_set`/`prog_clk`; каждый элемент
+выдаёт `mem_out` на управление pass-гейтами мультиплексоров.
+
+## 6. Иерархия сгенерированного fabric
+
+![Иерархия fabric](06_fabric_hierarchy.svg)
+
+Уровни `SRC/`: `fpga_top` → `grid_clb`/`grid_io_*` → `cbx_*`/`cby_*`/`sb_*`
+→ `mux_rram_1level_sizeN` → `mux_rram_1level_basis_inputN_memN` →
+`PROG_TE` → `rram_1t1r`; слева — `memories.v` (scan-chain) и
+`fabric_bitstream.bit`.
+
+## 7. CI-конвейер Jenkins
+
+![CI-конвейер](07_ci_pipeline.svg)
+
+Стадии `source-stages` (параллельные `toolchain`/`ofsrc`) → `compile` →
+`runtime` → `flow` (по `RUN_FLOW=true`) → `verify` (гейт
+`verify_rram.sh`); общий BuildKit-кэш через проброшенный `docker.sock`.
+
+## 8. Ячейка 1T1R RRAM
+
+![Ячейка 1T1R](08_rram_cell.svg)
+
+Один транзистор доступа + резистивный элемент: программирование по
+`bl`/`wl`, чтение по `out`/`outb` (поведенческая модель `rram_1t1r.v`).
+
+---
+
+См. также: [`MEMRISTOR_FPGA_ARTICLE_v2.md`](../../MEMRISTOR_FPGA_ARTICLE_v2.md)
+(раздел 3 и приложение В), [`RUN_GUIDE.md`](../../RUN_GUIDE.md),
+[`HELP.md`](../../HELP.md).

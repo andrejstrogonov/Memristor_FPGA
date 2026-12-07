@@ -73,7 +73,9 @@ bash Memristor_FPGA/tests/verify_rram.sh Memristor_FPGA/latest
 | `Dockerfile`, `docker-compose.yml` | multi-stage сборка и сервисы `jenkins`/`openfpga`/`verify` |
 | `Jenkinsfile`, `jenkins/`, `tools/jenkins.ps1` | CI-пайплайн и REST-управление job'ом |
 | `tests/verify_rram.sh` | гейт мемристорности (exit code 0 = PASS) |
-| `tests/pyramid.sh`, `tests/blif_check.py` | тестовая пирамида L0–L5 и статические проверки BLIF |
+| `tests/pyramid.sh`, `tests/blif_check.py` | тестовая пирамида L0–L5 и статическая проверка BLIF |
+| `tools/arch_diagrams.py` | генератор SVG-схем всей архитектуры |
+| `docs/diagrams/` | готовые схемы (маршрут, сетка, RRAM-MUX, scan-chain, CI) |
 | `RUN_GUIDE.md`, `HELP.md`, `README.md` | документация |
 
 ---
@@ -90,6 +92,7 @@ bash Memristor_FPGA/tests/verify_rram.sh Memristor_FPGA/latest
 | Статус стадий CI | `/job/memristor-fpga/lastBuild/wfapi/describe` |
 | Лог CI | `/job/memristor-fpga/lastBuild/consoleText` |
 | Гейт вручную | `bash tests/verify_rram.sh latest` |
+| Схемы архитектуры | `python3 tools/arch_diagrams.py` → `docs/diagrams/*.svg` |
 | Нативный flow | `python3 openfpga_flow/scripts/run_fpga_task.py Memristor_FPGA --show_thread_logs` |
 | Сухой прогон | `... run_fpga_task.py Memristor_FPGA --test_run` |
 | Очистить прогоны | `... run_fpga_task.py Memristor_FPGA --remove_run_dir all` |
@@ -115,6 +118,12 @@ VPR 9.0 чувствителен к BLIF со сложными массивам�
 и сгенерированный Verilog: модули `mux_rram_1level_*`, `PROG_TE` с
 портами `blb`/`wl`, цепочку `ccff_rram`, шаблон `rram_1t1r` и наличие
 `fabric_bitstream.bit`.
+
+**Как показать архитектуру графически?**
+`python3 tools/arch_diagrams.py` — скрипт сгенерирует 8 SVG-схем в
+`docs/diagrams/` (маршрут, сетка ПЛИС, RRAM-мультиплексор, scan-chain,
+привязка circuit models, иерархия fabric, CI, ячейка 1T1R). Галерея —
+`docs/diagrams/README.md`; схемы также встроены в статью и RUN_GUIDE.
 
 **Где лежит битстрим?**
 `<run>/vpr_arch_mem/<benchmark>/DEFAULT/fabric_bitstream.bit`.
