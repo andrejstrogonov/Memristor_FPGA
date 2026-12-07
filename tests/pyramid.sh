@@ -57,10 +57,11 @@ echo "  L0=$L0"
 
 # --- L1: статика уже имеющихся BLIF --------------------------
 echo "== L1: статический контроль BLIF (если есть) =="
-for blif in "$PROJ"/run*/**/DEFAULT/*.blif(N) "$PROJ"/run*/**/DEFAULT/*.blif; do
-  [ -f "$blif" ] || continue
-  python3 "$PROJ/tests/blif_check.py" "$blif" >/dev/null || echo "  FAIL: $blif"
-done 2>/dev/null | sort -u
+shopt -s globstar nullglob
+for blif in "$PROJ"/run*/**/DEFAULT/*.blif; do
+  python3 "$PROJ/tests/blif_check.py" "$blif" >/dev/null 2>&1 || echo "  FAIL: $blif"
+done
+shopt -u globstar nullglob
 
 # --- запуск матрицы ------------------------------------------
 echo "arch,bench,level,status" > "$CSV"
