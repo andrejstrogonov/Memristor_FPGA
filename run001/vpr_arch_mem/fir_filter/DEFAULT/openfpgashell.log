@@ -1,2 +1,0 @@
-/home/kirill/OpenFPGA/build/openfpga/openfpga -batch -f fir_filter_run.openfpga
--11

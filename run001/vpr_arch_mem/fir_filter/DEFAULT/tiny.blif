@@ -1,7 +1,0 @@
-.model top
-.inputs a b
-.outputs y
-.names a b y
-10 1
-01 1
-.end
