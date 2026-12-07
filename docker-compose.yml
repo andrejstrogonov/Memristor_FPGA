@@ -1,24 +1,23 @@
 # Состав:
-#   jenkins   — оркестратор пайплайна (Jenkinsfile); видит хостовый Docker
-#               через сокет, общий BuildKit-кэш с локальными сборками
-#   openfpga  — прогон задачи Yosys->VPR->OpenFPGA Shell (образ из Dockerfile,
-#               LD_LIBRARY_PATH уже зашит в runtime-стадию)
+#   jenkins   — оркестратор пайплайна (Jenkinsfile); docker CLI + хостовый
+#               docker.sock -> общий BuildKit-кэш (стадии пролетают за секунды)
+#   openfpga  — прогон задачи Yosys->VPR->OpenFPGA Shell (LD_LIBRARY_PATH в образе)
 #   verify    — локальный гейт tests/verify_rram.sh после flow
 #
-#   docker compose up -d jenkins        — поднять CI (http://localhost:8080)
-#   docker compose run --rm openfpga    — только flow
-#   docker compose up --wait verify     — flow + гейт мемристорности
+#   docker compose up -d jenkins   — CI на http://localhost:8081/jenkins
+#   docker compose run --rm openfpga — только flow
+#   docker compose up --wait verify  — flow + гейт мемристорности
 name: memristor-fpga
 
 services:
   jenkins:
     build: ./jenkins
     image: memristor-fpga/jenkins:latest
-    container_name: jenkins-ci
+    container_name: jenkins
     restart: unless-stopped
-    user: root
     ports:
-      - "8080:8080"
+      - "8081:8080"
+      - "50001:50000"
     volumes:
       - jenkins_home:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
@@ -56,3 +55,4 @@ services:
 
 volumes:
   jenkins_home:
+    external: true

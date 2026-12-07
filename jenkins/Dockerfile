@@ -1,5 +1,5 @@
-# Jenkins LTS + docker CLI (через проброшенный хостовый docker.sock, общий
-# BuildKit-кэш с локальными сборками) + Job-as-Code (jenkins/jenkins.yaml).
+# Jenkins LTS + docker CLI (через проброшенный хостовый docker.sock —
+# общий BuildKit-кэш с локальными сборками: повторные стадии пролетают за секунды)
 FROM jenkins/jenkins:lts-jdk21
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -11,9 +11,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       docker-ce-cli docker-compose-plugin \
     && rm -rf /var/lib/apt/lists/*
 
+# Плагины stage-view (wfapi/describe) и git — если ещё не в jenkins_home
 COPY plugins.txt /usr/share/jenkins/ref/plugins.txt
 RUN jenkins-plugin-cli --plugin-file /usr/share/jenkins/ref/plugins.txt
-
-COPY jenkins.yaml /usr/share/jenkins/ref/jenkins.yaml
-ENV CASC_JENKINS_CONFIG=/usr/share/jenkins/ref/jenkins.yaml \
-    JAVA_OPTS="-Djenkins.install.runSetupWizard=false"

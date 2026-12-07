@@ -22,7 +22,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
       build-essential ninja-build ccache patch git perl pkg-config \
-      autoconf automake tcl tcl-dev tk tk-dev flex bison gawk \
+      autoconf automake tcl tcl-dev tk tk-dev flex bison gawk wget curl \
       ca-certificates swig libgtest-dev capnproto libcapnp-dev \
       libboost-all-dev libevent-dev libjson-c-dev libreadline-dev \
       libtbb-dev libffi-dev zlib1g-dev \
