@@ -76,6 +76,7 @@ bash Memristor_FPGA/tests/verify_rram.sh Memristor_FPGA/latest
 | `tests/pyramid.sh`, `tests/blif_check.py` | тестовая пирамида L0–L5 и статическая проверка BLIF |
 | `tools/arch_diagrams.py` | генератор SVG-схем всей архитектуры |
 | `tools/render_real_crossbar.py` | рендер **реального** кроссбара из SRC-нетлиста |
+| `tools/render_real_arch.py` | схема архитектуры из **реальных XML-файлов** (значения + SHA-256) |
 | `tests/fixtures/rram_fabric/` | фикстура реального fabric (артефакт CI-сборки #8) |
 | `docs/diagrams/` | готовые схемы (маршрут, сетка, кроссбары, scan-chain, CI) |
 | `RUN_GUIDE.md`, `HELP.md`, `README.md` | документация |
@@ -96,6 +97,7 @@ bash Memristor_FPGA/tests/verify_rram.sh Memristor_FPGA/latest
 | Гейт вручную | `bash tests/verify_rram.sh latest` |
 | Схемы архитектуры | `python3 tools/arch_diagrams.py` → `docs/diagrams/*.svg` |
 | Реальный кроссбар | `python3 tools/render_real_crossbar.py` (SRC прогона или фикстура) |
+| Архитектура из XML | `python3 tools/render_real_arch.py` (значения из `vpr_arch_mem.xml` + `openfpga_arch_mem.xml`) |
 | Нативный flow | `python3 openfpga_flow/scripts/run_fpga_task.py Memristor_FPGA --show_thread_logs` |
 | Сухой прогон | `... run_fpga_task.py Memristor_FPGA --test_run` |
 | Очистить прогоны | `... run_fpga_task.py Memristor_FPGA --remove_run_dir all` |
@@ -128,8 +130,18 @@ VPR 9.0 чувствителен к BLIF со сложными массивам�
 models, иерархия fabric, CI, ячейка 1T1R, кроссбар 1T1R и SB-кроссбар).
 `python3 tools/render_real_crossbar.py` строит 11-ю схему — **реальный**
 кроссбар из сгенерированного `SRC/` (или из фикстуры
-`tests/fixtures/rram_fabric`). Галерея — `docs/diagrams/README.md`;
-схемы встроены в статью и RUN_GUIDE.
+`tests/fixtures/rram_fabric`). `python3 tools/render_real_arch.py` строит
+12-ю — схему архитектуры непосредственно из `vpr_arch_mem.xml` и
+`openfpga_arch_mem.xml` (все числа читаются из файлов, в схему попадает
+SHA-256). Галерея — `docs/diagrams/README.md`; схемы встроены в статью и
+RUN_GUIDE.
+
+**Как доказать, что схема — из реального файла архитектуры?**
+Запустите `python3 tools/render_real_arch.py` (или с `--print`): скрипт
+парсит `vpr_arch_mem.xml` и `openfpga_arch_mem.xml`, а в SVG попадают
+прочитанные значения (`R = 1000 Ом`, `Tdel = 58 пс`, `R_ON`/`R_OFF`,
+порты `blb`/`wl`, привязки моделей) и SHA-256 обоих файлов. Изменение
+значения в XML изменит схему при регенерации.
 
 **Где лежит битстрим?**
 `<run>/vpr_arch_mem/<benchmark>/DEFAULT/fabric_bitstream.bit`.

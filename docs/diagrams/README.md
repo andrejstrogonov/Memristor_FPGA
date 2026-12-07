@@ -1,8 +1,10 @@
 # Графическая демонстрация архитектуры Memristor_FPGA
 
-Все схемы генерируются скриптом [`tools/arch_diagrams.py`](../../tools/arch_diagrams.py)
-(SVG, только стандартная библиотека Python) и встраиваются в статью,
-руководство и README.
+Схемы 01–10 генерирует [`tools/arch_diagrams.py`](../../tools/arch_diagrams.py),
+схему 11 — [`tools/render_real_crossbar.py`](../../tools/render_real_crossbar.py)
+из реального SRC, схему 12 — [`tools/render_real_arch.py`](../../tools/render_real_arch.py)
+из XML-файлов архитектуры. Все — SVG на стандартной библиотеке Python;
+встраиваются в статью, руководство и README.
 
 ## Регенерация
 
@@ -117,6 +119,27 @@ python3 tools/render_real_crossbar.py --print   # дамп разобранно�
 
 Без запуска flow используется фикстура реального fabric:
 `tests/fixtures/rram_fabric/SRC` (артефакт сборки #8).
+
+## 12. Реальная архитектура из XML-файлов
+
+![Архитектура из XML](12_real_architecture.svg)
+
+Схема построена **из самих файлов архитектуры** `vpr_arch_mem.xml` и
+`openfpga_arch_mem.xml`: свитчи (`R = 1000 Ом`, `Tdel = 58 пс`,
+`ipin_cblock`), сегмент L4 с sb/cb-паттернами, привязки
+`switch_block`/`connection_block` → `mux_rram_1level`, модель
+`mux_rram_1level` (`one_level`, `rram_1t1r`, порты `in/out/sram/blb/wl`),
+ячейка `rram_1t1r` (`R_ON = 1 кОм`, `R_OFF = 100 кОм`), `ccff_rram` и
+`TGATE`; нижняя панель — кроссбар 1T1R с параметрами из XML. В
+подзаголовке — SHA-256 обоих файлов (провенанс). При изменении значений
+в XML схема изменится при регенерации.
+
+```bash
+python3 tools/render_real_arch.py            # → 12_real_architecture.svg
+python3 tools/render_real_arch.py --print    # прочитанные значения
+python3 tools/render_real_arch.py --vpr vpr_arch_mem.xml \
+    --openfpga openfpga_arch_mem.xml --out /tmp/arch.svg
+```
 
 ---
 

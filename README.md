@@ -21,13 +21,16 @@ End-to-end flow for designing FPGA with RRAM (1T1R memristor) switching elements
 (только стандартная библиотека Python) генерирует SVG-схемы в
 `docs/diagrams/` — маршрут, сетку ПЛИС, RRAM-мультиплексор, scan-chain,
 привязку circuit models, иерархию fabric, CI-конвейер, ячейку 1T1R и
-кроссбары. Отдельный скрипт `tools/render_real_crossbar.py` строит
-**реальный** кроссбар, извлекая его из сгенерированного нетлиста (`SRC/`)
-или из приложенной фикстуры реального fabric.
+кроссбары. Отдельные скрипты строят **реальные** схемы:
+`tools/render_real_crossbar.py` — кроссбар, извлечённый из сгенерированного
+нетлиста (`SRC/`) или фикстуры реального fabric; `tools/render_real_arch.py` —
+схему архитектуры, прочитанную из `vpr_arch_mem.xml` и
+`openfpga_arch_mem.xml` (все числа и SHA-256 файлов — в SVG).
 
 ```bash
 python3 tools/arch_diagrams.py            # схемы 01–10 → docs/diagrams/
 python3 tools/render_real_crossbar.py     # реальный кроссбар → 11_real_crossbar.svg
+python3 tools/render_real_arch.py         # архитектура из XML → 12_real_architecture.svg
 python3 tools/arch_diagrams.py --list     # список схем
 ```
 
@@ -59,6 +62,7 @@ Memristor_FPGA/
 ├── tools/
 │   ├── arch_diagrams.py            # SVG-генератор схем архитектуры
 │   ├── render_real_crossbar.py     # Реальный кроссбар из SRC-нетлиста
+│   ├── render_real_arch.py         # Схема архитектуры из XML-файлов
 │   └── jenkins.ps1                 # Jenkins REST helper
 ├── docs/diagrams/                  # Сгенерированные SVG-схемы + галерея
 ├── RUN_GUIDE.md                    # Run guide (VMware/Ubuntu: native, Compose, Jenkins)

@@ -395,6 +395,28 @@ python3 tools/render_real_crossbar.py --src latest       # по свежему �
 python3 tools/render_real_crossbar.py --print            # дамп разобранной структуры
 ```
 
+**Значения архитектуры — прямо из XML.** Скрипт
+`tools/render_real_arch.py` читает `vpr_arch_mem.xml` и
+`openfpga_arch_mem.xml` и строит схему, в которой все числа и привязки
+взяты из файлов во время генерации (в подзаголовке — SHA-256 обоих
+файлов). Изменение значения в XML меняет схему — это проверяемое
+соответствие «файл архитектуры ↔ графика», а не ручная иллюстрация.
+
+![Реальная архитектура из XML](docs/diagrams/12_real_architecture.svg)
+
+*Рис. 10. Схема, прочитанная из XML-файлов: свитчи (`R = 1000 Ом`,
+`Tdel = 58 пс`, `ipin_cblock`), сегмент L4 с sb/cb-паттернами,
+привязки `switch_block`/`connection_block` → `mux_rram_1level`,
+модель `mux_rram_1level` (`one_level`, `rram_1t1r`, порты
+`in/out/sram/blb/wl`), ячейка `rram_1t1r` (`R_ON`/`R_OFF`),
+`ccff_rram` и `TGATE`; нижняя панель — кроссбар 1T1R с параметрами
+из XML.*
+
+```bash
+python3 tools/render_real_arch.py            # → docs/diagrams/12_real_architecture.svg
+python3 tools/render_real_arch.py --print    # прочитанные из XML значения
+```
+
 ### 3.7 Тестовый дизайн: 8-тактный FIR фильтр с мемристорными коэффициентами
 
 `fir.v` реализует свертку с коэффициентами, хранящимися в массиве 1T1R ячеек:
@@ -530,7 +552,7 @@ INFO - Task execution completed
 
 ![Иерархия сгенерированного fabric](docs/diagrams/06_fabric_hierarchy.svg)
 
-*Рис. 10. Иерархия сгенерированного fabric (`SRC/`): RRAM-структуры
+*Рис. 11. Иерархия сгенерированного fabric (`SRC/`): RRAM-структуры
 присутствуют на всех уровнях — от `fpga_top` до ячейки 1T1R; слева —
 конфигурационная цепочка `ccff_rram` и битстрим.*
 
@@ -602,7 +624,7 @@ RRAM-мультиплексоров неполон: в ветках `CIRCUIT_MOD
 
 ![CI-конвейер Jenkins](docs/diagrams/07_ci_pipeline.svg)
 
-*Рис. 11. CI-конвейер Jenkins: параллельные `toolchain`/`ofsrc` → `compile`
+*Рис. 12. CI-конвейер Jenkins: параллельные `toolchain`/`ofsrc` → `compile`
 → `runtime` → `flow` (по `RUN_FLOW`) → `verify`; общий BuildKit-кэш через
 проброшенный `docker.sock`.*
 
@@ -844,21 +866,26 @@ python3 tools/arch_diagrams.py --out /tmp/diagrams
 | `03_rram_mux.svg` | структура one-level RRAM-мультиплексора (`PROG_TE`, `blb`/`wl`) | Рис. 4 |
 | `04_scan_chain.svg` | цепочка конфигурации `ccff_rram` (scan-chain) | Рис. 5 |
 | `05_arch_binding.svg` | привязка VPR-свитчей к circuit models и клеткам | Рис. 3 |
-| `06_fabric_hierarchy.svg` | иерархия сгенерированного fabric (`SRC/`) | Рис. 10 |
-| `07_ci_pipeline.svg` | стадии Jenkins CI и гейт мемристорности | Рис. 11 |
+| `06_fabric_hierarchy.svg` | иерархия сгенерированного fabric (`SRC/`) | Рис. 11 |
+| `07_ci_pipeline.svg` | стадии Jenkins CI и гейт мемристорности | Рис. 12 |
 | `08_rram_cell.svg` | схема ячейки 1T1R RRAM | Рис. 6 |
 | `09_rram_crossbar.svg` | кроссбар 1T1R: мемристор в каждом узле | Рис. 7 |
 | `10_sb_crossbar.svg` | switch box как кроссбар RRAM-мультиплексоров | Рис. 8 |
 | `11_real_crossbar.svg` | **реальный** кроссбар из сгенерированного нетлиста | Рис. 9 |
+| `12_real_architecture.svg` | схема, прочитанная из обоих XML-файлов архитектуры | Рис. 10 |
 
 Схемы 01–10 строит `tools/arch_diagrams.py`; схему 11 (реальный fabric)
-строит отдельный скрипт `tools/render_real_crossbar.py` — он читает
-`SRC/` прогона или приложенную фикстуру `tests/fixtures/rram_fabric/SRC`
-(артефакт CI-сборки #8):
+строит `tools/render_real_crossbar.py` — он читает `SRC/` прогона или
+приложенную фикстуру `tests/fixtures/rram_fabric/SRC` (артефакт CI-сборки
+#8); схему 12 — `tools/render_real_arch.py`, который читает
+`vpr_arch_mem.xml` и `openfpga_arch_mem.xml` (значения и SHA-256 файлов
+попадают в SVG):
 
 ```bash
 python3 tools/render_real_crossbar.py          # автоопределение SRC/фикстуры
 python3 tools/render_real_crossbar.py --src latest
+python3 tools/render_real_arch.py              # значения из XML-файлов
+python3 tools/render_real_arch.py --print      # дамп прочитанных значений
 ```
 
 Схемы оформлены как самостоятельные SVG (открываются в браузере и

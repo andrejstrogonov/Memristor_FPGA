@@ -379,7 +379,8 @@ bash tests/verify_rram.sh latest
 
 Вся архитектура выводится графически скриптами (SVG, только стандартная
 библиотека Python, без graphviz). Схемы 01–10 строит
-`tools/arch_diagrams.py`, реальный кроссбар 11 — `tools/render_real_crossbar.py`:
+`tools/arch_diagrams.py`, реальный кроссбар 11 — `tools/render_real_crossbar.py`,
+схему архитектуры из XML 12 — `tools/render_real_arch.py`:
 
 ```bash
 python3 tools/arch_diagrams.py               # все схемы → docs/diagrams/
@@ -390,6 +391,9 @@ python3 tools/arch_diagrams.py --out ~/diagrams
 python3 tools/render_real_crossbar.py        # реальный кроссбар из SRC/фикстуры
 python3 tools/render_real_crossbar.py --src latest   # по свежему прогону
 python3 tools/render_real_crossbar.py --print        # дамп разобранных структур
+
+python3 tools/render_real_arch.py            # архитектура из vpr/openfpga XML
+python3 tools/render_real_arch.py --print    # прочитанные значения + SHA-256
 ```
 
 | Схема | Файл | Что показывает |
@@ -405,11 +409,18 @@ python3 tools/render_real_crossbar.py --print        # дамп разобран
 | **Кроссбар 1T1R** | `09_rram_crossbar.svg` | WL × BL, мемристор в каждом узле, sneak path |
 | **SB-кроссбар** | `10_sb_crossbar.svg` | switch box = N² RRAM-мультиплексоров |
 | **Реальный кроссбар** | `11_real_crossbar.svg` | массив 1T1R и SB, извлечённые из реального нетлиста |
+| **Архитектура из XML** | `12_real_architecture.svg` | значения свитчей/моделей, прочитанные из `vpr_arch_mem.xml` + `openfpga_arch_mem.xml` (SHA-256 в схеме) |
 
 > Реальный кроссбар (11) строится из `SRC/` прогона; если прогона ещё нет,
 > скрипт автоматически использует приложенную фикстуру реального fabric
-> `tests/fixtures/rram_fabric/SRC` (артефакт CI-сборки #8). Это удобно для
-> демонстрации в ВМ до запуска flow.
+> `tests/fixtures/rram_fabric/SRC` (артефакт CI-сборки #8). Схема 12
+> строится из XML-файлов проекта — все числа (`R = 1000 Ом`, `Tdel = 58 пс`,
+> `R_ON`/`R_OFF`, порты `blb`/`wl`) берутся из файлов при генерации.
+
+![Архитектура из реальных XML](docs/diagrams/12_real_architecture.svg)
+
+*Схема архитектуры, прочитанная из `vpr_arch_mem.xml` и
+`openfpga_arch_mem.xml` (Рис. 10 статьи).*
 
 ![Сквозной маршрут](docs/diagrams/01_design_flow.svg)
 
