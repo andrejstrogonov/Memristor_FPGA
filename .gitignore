@@ -13,3 +13,7 @@ sim_*
 *.o
 *.a
 *.so
+
+# Python cache
+__pycache__/
+*.pyc
