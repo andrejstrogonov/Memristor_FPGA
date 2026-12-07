@@ -1,0 +1,28 @@
+VCD info: dumpfile alu4_formal.vcd opened for output.
+Simulation start
+VCD warning: ././SRC/alu4_formal_random_top_tb.v:286: $dumpfile called after $dumpvars started,
+                                                      using existing file (alu4_formal.vcd).
+Simulation start
+Mismatch on o_0__gfpga at time =               2.00ns
+Mismatch on o_3__gfpga at time =               2.00ns
+Mismatch on o_4__gfpga at time =               2.00ns
+Mismatch on o_5__gfpga at time =               2.00ns
+Mismatch on o_6__gfpga at time =               2.00ns
+Mismatch on o_1__gfpga at time =               4.00ns
+Mismatch on o_7__gfpga at time =               4.00ns
+Mismatch on o_3__gfpga at time =              10.00ns
+Mismatch on o_4__gfpga at time =              10.00ns
+Mismatch on o_5__gfpga at time =              10.00ns
+Mismatch on o_7__gfpga at time =              10.00ns
+Mismatch on o_1__gfpga at time =              12.00ns
+Mismatch on o_6__gfpga at time =              12.00ns
+Mismatch on o_0__gfpga at time =              14.00ns
+Mismatch on o_2__gfpga at time =              14.00ns
+Mismatch on o_4__gfpga at time =              14.00ns
+Mismatch on o_7__gfpga at time =              14.00ns
+Mismatch on o_5__gfpga at time =              16.00ns
+Mismatch on o_0__gfpga at time =              18.00ns
+Mismatch on o_2__gfpga at time =              18.00ns
+Mismatch on o_3__gfpga at time =              18.00ns
+Simulation Failed with          21 error(s)
+././SRC/alu4_formal_random_top_tb.v:302: $finish called at 20000000 (1fs)

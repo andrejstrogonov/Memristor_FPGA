@@ -1,0 +1,28 @@
+-Info: SRC/counter_autocheck_top_tb.v:10245: $dumpvar ignored, as Verilated without --trace
+Simulation start
+DBG t=           7214.67ns rst=0 qf=000 qb=001
+DBG t=           7216.67ns rst=0 qf=000 qb=010
+t=           7216.67ns q1: fpga=0 benchmark=1
+Mismatch on q_1__fpga at time =            7216.67ns
+DBG t=           7218.67ns rst=1 qf=000 qb=000
+DBG t=           7220.67ns rst=1 qf=000 qb=000
+DBG t=           7222.67ns rst=1 qf=000 qb=000
+DBG t=           7224.67ns rst=1 qf=000 qb=000
+DBG t=           7226.67ns rst=0 qf=000 qb=001
+t=           7226.67ns q0: fpga=0 benchmark=1
+Mismatch on q_0__fpga at time =            7226.67ns
+DBG t=           7228.67ns rst=0 qf=000 qb=010
+t=           7228.67ns q1: fpga=0 benchmark=1
+Mismatch on q_1__fpga at time =            7228.67ns
+DBG t=           7230.67ns rst=0 qf=000 qb=011
+t=           7230.67ns q0: fpga=0 benchmark=1
+t=           7230.67ns q1: fpga=0 benchmark=1
+Mismatch on q_0__fpga at time =            7230.67ns
+DBG t=           7232.67ns rst=1 qf=000 qb=000
+DBG t=           7234.67ns rst=1 qf=000 qb=000
+DBG t=           7236.67ns rst=1 qf=000 qb=000
+Simulation Failed with           4 error(s)
+- SRC/counter_autocheck_top_tb.v:10260: Verilog $finish
+- S i m u l a t i o n   R e p o r t: Verilator 5.055 devel
+- Verilator: $finish at 7us; walltime 0.014 s; speed 528.747 us/s
+- Verilator: cpu 0.014 s on 1 threads; allocated 4 MB

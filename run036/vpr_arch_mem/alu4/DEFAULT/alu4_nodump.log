@@ -1,0 +1,3 @@
+Simulation start
+Simulation Failed with           1 error(s)
+SRC/alu4_autocheck_top_tb_clean.v:691126: $finish called at 414508000 (1ps)

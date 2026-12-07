@@ -1,0 +1,9 @@
+Netlist_File: tiny.net Netlist_ID: SHA256:78a1bffd90a380065032fd69747cc44882913552ef342ef6fdc5c786f3d8f83a
+Array size: 3 x 3 logic blocks
+
+#block name	x	y	subblk	layer	block number
+#----------	--	--	------	-----	------------
+y		1	1	0	0	#0
+out:y		1	0	2	0	#1
+a		0	1	7	0	#2
+b		0	1	0	0	#3

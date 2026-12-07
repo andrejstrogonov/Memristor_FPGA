@@ -1,0 +1,4 @@
+VCD info: dumpfile alu4_formal.vcd opened for output.
+Simulation start
+Simulation Succeed
+SRC/alu4_autocheck_top_tb_clean.v:553103: $finish called at 600000000000 (1fs)

@@ -1,0 +1,39 @@
+Placement_File: tiny.place Placement_ID: SHA256:89aec716a43ffb878549d396a6a507182003d5ccd8e8543ef0af71bbbed7e039
+Array size: 3 x 3 logic blocks.
+
+Routing:
+
+Net 0 (b)
+
+Node:	32	SOURCE (0,1,0)  Pad: 1  Switch: 0
+Node:	48	  OPIN (0,1,0)  Pad: 1  Switch: 2
+Node:	357	 CHANY (0,1,0)  Track: 60  Switch: 1
+Node:	83	  IPIN (1,1,0)  Pin: 3   clb.I[3] Switch: 0
+Node:	68	  SINK (1,1,0)  Class: 0  Switch: -1 Net_pin_index: 1
+
+
+Net 1 (a)
+
+Node:	39	SOURCE (0,1,0)  Pad: 15  Switch: 0
+Node:	55	  OPIN (0,1,0)  Pad: 15  Switch: 2
+Node:	360	 CHANY (0,1,0)  Track: 63  Switch: 1
+Node:	84	  IPIN (1,1,0)  Pin: 7   clb.I[7] Switch: 0
+Node:	68	  SINK (1,1,0)  Class: 0  Switch: -1 Net_pin_index: 1
+
+
+Net 2 (y)
+
+Node:	67	SOURCE (1,1,0)  Class: 4  Switch: 0
+Node:	71	  OPIN (1,1,0)  Pin: 13   clb.O[3] Switch: 2
+Node:	434	 CHANY (1,1,0)  Track: 63  Switch: 2
+Node:	162	 CHANX (1,0,0)  Track: 13  Switch: 2
+Node:	307	 CHANY (0,1,0)  Track: 10  Switch: 2
+Node:	283	 CHANX (1,1,0)  Track: 60  Switch: 2
+Node:	430	 CHANY (1,1,0)  Track: 59  Switch: 2
+Node:	166	 CHANX (1,0,0)  Track: 17  Switch: 2
+Node:	311	 CHANY (0,1,0)  Track: 14  Switch: 2
+Node:	279	 CHANX (1,1,0)  Track: 56  Switch: 2
+Node:	426	 CHANY (1,1,0)  Track: 55  Switch: 2
+Node:	170	 CHANX (1,0,0)  Track: 21  Switch: 1
+Node:	26	  IPIN (1,0,0)  Pad: 4  Switch: 0
+Node:	10	  SINK (1,0,0)  Pad: 4  Switch: -1 Net_pin_index: 1

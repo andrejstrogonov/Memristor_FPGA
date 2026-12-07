@@ -1,0 +1,155 @@
+<openfpga_architecture>
+      <technology_library>
+    <device_library>
+      <device_model name="logic" type="transistor">
+        <lib type="industry" corner="TOP_TT" ref="M" path="/home/kirill/OpenFPGA/openfpga_flow/tech/PTM_45nm/45nm.pm"/>
+        <design vdd="0.9" pn_ratio="2"/>
+        <pmos name="pch" chan_length="40e-9" min_width="140e-9" variation="logic_transistor_var"/>
+        <nmos name="nch" chan_length="40e-9" min_width="140e-9" variation="logic_transistor_var"/>
+      </device_model>
+      <device_model name="rram" type="rram">
+        <lib type="industry" corner="TOP_TT" ref="M" path="/home/kirill/OpenFPGA/openfpga_flow/tech/PTM_45nm/45nm.pm"/>
+        <design vdd="0.9" pn_ratio="2"/>
+        <rram rlrs="1000" rhrs="1e8" variation="rram_cell_var"/>
+      </device_model>
+    </device_library>
+    <variation_library>
+      <variation name="logic_transistor_var" abs_deviation="0.1" num_sigma="3"/>
+      <variation name="rram_cell_var" abs_deviation="0.1" num_sigma="3"/>
+    </variation_library>
+  </technology_library>
+
+<circuit_library>
+      <circuit_model type="inv_buf" name="INVTX1" prefix="INVTX1" is_default="true">
+        <design_technology type="cmos" topology="inverter" size="1"/>
+        <input_buffer exist="false"/>
+        <output_buffer exist="false"/>
+        <port type="input"  prefix="in"  lib_name="A" size="1"/>
+        <port type="output" prefix="out" lib_name="Y" size="1"/>
+        <delay_matrix type="rise" in_port="in" out_port="out">23e-12</delay_matrix>
+        <delay_matrix type="fall" in_port="in" out_port="out">25e-12</delay_matrix>
+      </circuit_model>
+
+      <circuit_model type="pass_gate" name="TGATE" prefix="TGATE" is_default="true">
+        <design_technology type="cmos" topology="transmission_gate" nmos_size="2" pmos_size="6"/>
+        <input_buffer exist="false"/>
+        <output_buffer exist="false"/>
+        <port type="input"  prefix="in"  lib_name="A" size="1"/>
+        <port type="input"  prefix="sel" lib_name="S" size="1"/>
+        <port type="input"  prefix="selb" lib_name="Sb" size="1"/>
+        <port type="output" prefix="out" lib_name="Y" size="1"/>
+      </circuit_model>
+
+      <circuit_model type="sram" name="rram_1t1r" prefix="rram_1t1r"
+                     verilog_netlist="${PATH:OPENFPGA_PATH}/openfpga_flow/openfpga_cell_library/verilog/rram_1t1r.v">
+        <design_technology type="rram" ron="1000" roff="1e8" wprog_set_nmos="1" wprog_set_pmos="2" wprog_reset_nmos="1" wprog_reset_pmos="2"/>
+        <input_buffer exist="false"/>
+        <output_buffer exist="false"/>
+        <port type="bl"   prefix="bl"   size="1"/>
+        <port type="wl"   prefix="wl"   size="1"/>
+        <port type="output"  prefix="out"  size="1"/>
+        <port type="output" prefix="outb" size="1"/>
+      </circuit_model>
+
+      <circuit_model type="ccff" name="ccff_rram" prefix="ccff_rram"
+                     verilog_netlist="${PATH:OPENFPGA_PATH}/openfpga_flow/openfpga_cell_library/verilog/memristor_fpga_cells.v">
+        <design_technology type="cmos"/>
+        <input_buffer exist="false"/>
+        <output_buffer exist="false"/>
+        <port type="input" prefix="p_reset" size="1" is_global="true" default_val="0" is_reset="true"/>
+        <port type="input" prefix="p_set"   size="1" is_global="true" default_val="0" is_set="true"/>
+        <port type="clock" prefix="prog_clk" size="1" is_global="true" is_prog="true"/>
+        <port type="input"  prefix="ccff_head" size="1"/>
+        <port type="output" prefix="ccff_tail" size="1"/>
+        <port type="output" prefix="mem_out"   size="1"/>
+        <port type="output" prefix="mem_outb"  size="1"/>
+      </circuit_model>
+
+      <circuit_model type="mux" name="mux_rram_1level" prefix="mux_rram_1level"
+                   is_default="true" dump_structural_verilog="true">
+      <design_technology type="cmos" structure="one_level"/>
+        <pass_gate_logic circuit_model_name="TGATE"/>
+      <input_buffer exist="true"  circuit_model_name="INVTX1"/>
+      <output_buffer exist="true" circuit_model_name="INVTX1"/>
+      <port type="input"  prefix="in"   size="1"/>
+      <port type="output" prefix="out"  size="1"/>
+      <port type="sram"   prefix="sram" size="1" circuit_model_name="ccff_rram"/>
+</circuit_model>
+
+      <circuit_model type="lut" name="lut4" prefix="lut4" dump_structural_verilog="true">
+        <design_technology type="cmos"/>
+        <input_buffer exist="true"  circuit_model_name="INVTX1"/>
+        <output_buffer exist="true" circuit_model_name="INVTX1"/>
+        <lut_input_buffer exist="true" circuit_model_name="INVTX1"/>
+        <lut_input_inverter exist="true" circuit_model_name="INVTX1"/>
+        <pass_gate_logic circuit_model_name="TGATE"/>
+        <port type="input"  prefix="in"  lib_name="A" size="4"/>
+        <port type="output" prefix="out" lib_name="Y" size="1"/>
+        <port type="sram"   prefix="sram" size="16" circuit_model_name="ccff_rram"/>
+      </circuit_model>
+
+      <circuit_model type="ff" name="STD_CC"
+                     verilog_netlist="${PATH:OPENFPGA_PATH}/openfpga_flow/openfpga_cell_library/verilog/ff.v" prefix="STD_CC" is_default="true">
+        <design_technology type="cmos"/>
+        <input_buffer exist="true"  circuit_model_name="INVTX1"/>
+        <output_buffer exist="true" circuit_model_name="INVTX1"/>
+        <port type="clock"  prefix="clk" size="1" is_global="true"/>
+        <port type="input"  prefix="D" size="1"/>
+        <port type="output" prefix="Q" size="1"/>
+      </circuit_model>
+
+      <circuit_model type="iopad" name="io" prefix="io" is_default="true" verilog_netlist="${PATH:OPENFPGA_PATH}/openfpga_flow/openfpga_cell_library/verilog/memristor_fpga_cells.v">
+        <design_technology type="cmos"/>
+        <input_buffer circuit_model_name="INVTX1" exist="false"/>
+        <output_buffer circuit_model_name="INVTX1" exist="false"/>
+        <port lib_name="PAD" type="inout" prefix="PAD" size="1" is_global="true" is_io="true" is_data_io="true"/>
+        <port type="sram" prefix="DIR" lib_name="DIR" size="1" mode_select="true" circuit_model_name="ccff_rram" default_val="1"/>
+        <port type="input" prefix="outpad" lib_name="A" size="1"/>
+        <port type="output" prefix="inpad" lib_name="Y" size="1"/>
+      </circuit_model>
+
+      <circuit_model type="chan_wire" name="wire" prefix="wire">
+        <design_technology type="cmos"/>
+        <wire_param model_type="pi" R="101" C="22.5e-15" num_level="1"/>
+        <input_buffer exist="false"/>
+        <output_buffer exist="false"/>
+        <port type="input" prefix="in" size="1"/>
+        <port type="output" prefix="out" size="1"/>
+      </circuit_model>
+          <circuit_model type="wire" name="direct_interc" prefix="direct_interc" is_default="true">
+        <design_technology type="cmos"/>
+        <input_buffer exist="false"/>
+        <output_buffer exist="false"/>
+        <wire_param model_type="pi" R="0" C="0" num_level="1"/>
+              <port type="input"  prefix="in"  size="1"/>
+        <port type="output" prefix="out" size="1"/>
+</circuit_model>
+</circuit_library>
+
+  <configuration_protocol>
+    <organization type="scan_chain" circuit_model_name="ccff_rram"/>
+  </configuration_protocol>
+
+  <connection_block>
+    <switch type="ipin_cblock" name="ipin_cblock" circuit_model_name="mux_rram_1level"/>
+  </connection_block>
+  <switch_block>
+    <switch type="mux" name="mux_mr_1k" circuit_model_name="mux_rram_1level"/>
+    <switch type="mux" name="ipin_cblock" circuit_model_name="mux_rram_1level"/>
+    <switch type="mux" name="mux_cmos" circuit_model_name="mux_rram_1level"/>
+    <switch type="mux" name="mux_mr_20k" circuit_model_name="mux_rram_1level"/>
+    <switch type="mux" name="mux_mr_4k" circuit_model_name="mux_rram_1level"/>
+  </switch_block>
+  <routing_segment>
+    <segment name="L4"  circuit_model_name="wire"/>
+  </routing_segment>
+
+  <pb_type_annotations>
+    <pb_type name="io" physical_mode_name="physical" idle_mode_name="inpad"/>
+    <pb_type name="io[physical].iopad" circuit_model_name="io" mode_bits="1"/>
+    <pb_type name="io[inpad].inpad" physical_pb_type_name="io[physical].iopad" mode_bits="1"/>
+    <pb_type name="io[outpad].outpad" physical_pb_type_name="io[physical].iopad" mode_bits="0"/>
+    <pb_type name="clb.fle[n1_lut4].ble4.lut4" circuit_model_name="lut4"/>
+    <pb_type name="clb.fle[n1_lut4].ble4.ff"   circuit_model_name="STD_CC"/>
+  </pb_type_annotations>
+</openfpga_architecture>

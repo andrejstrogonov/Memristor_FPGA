@@ -1,0 +1,298 @@
+$date
+	Tue Dec  1 18:58:55 2026
+$end
+$version
+	Icarus Verilog
+$end
+$timescale
+	1fs
+$end
+$scope module counter_autocheck_top_tb $end
+$var wire 1 ! __config_all_done__ $end
+$var wire 1 " __op_clock__ $end
+$var wire 1 # __prog_clock__ $end
+$var wire 1 $ clk $end
+$var wire 64 % gfpga_pad_io_PAD [0:63] $end
+$var wire 1 & p_reset $end
+$var wire 1 ' p_set $end
+$var wire 1 ( prog_clk $end
+$var wire 1 ) q_7__fpga $end
+$var wire 1 * q_7__benchmark $end
+$var wire 1 + q_6__fpga $end
+$var wire 1 , q_6__benchmark $end
+$var wire 1 - q_5__fpga $end
+$var wire 1 . q_5__benchmark $end
+$var wire 1 / q_4__fpga $end
+$var wire 1 0 q_4__benchmark $end
+$var wire 1 1 q_3__fpga $end
+$var wire 1 2 q_3__benchmark $end
+$var wire 1 3 q_2__fpga $end
+$var wire 1 4 q_2__benchmark $end
+$var wire 1 5 q_1__fpga $end
+$var wire 1 6 q_1__benchmark $end
+$var wire 1 7 q_0__fpga $end
+$var wire 1 8 q_0__benchmark $end
+$var wire 1 9 ccff_tail $end
+$var reg 1 : __config_done__ $end
+$var reg 1 ; __greset__ $end
+$var reg 1 < __gset__ $end
+$var reg 1 = __op_clock___reg__ $end
+$var reg 1 > __prog_clock___reg__ $end
+$var reg 1 ? __prog_reset__ $end
+$var reg 1 @ __prog_set_ $end
+$var reg 13 A bit_index [12:0] $end
+$var reg 1 B ccff_head $end
+$var reg 13 C ibit [12:0] $end
+$var reg 1 D q_0__flag $end
+$var reg 1 E q_1__flag $end
+$var reg 1 F q_2__flag $end
+$var reg 1 G q_3__flag $end
+$var reg 1 H q_4__flag $end
+$var reg 1 I q_5__flag $end
+$var reg 1 J q_6__flag $end
+$var reg 1 K q_7__flag $end
+$var reg 1 L rst_shared_input $end
+$var reg 1 M sim_start $end
+$var reg 1 N skip_bits $end
+$var integer 32 O nb_error [31:0] $end
+$upscope $end
+$scope module counter_top_formal_verification_random_tb $end
+$var wire 1 P q_7__gfpga $end
+$var wire 1 Q q_7__bench $end
+$var wire 1 R q_6__gfpga $end
+$var wire 1 S q_6__bench $end
+$var wire 1 T q_5__gfpga $end
+$var wire 1 U q_5__bench $end
+$var wire 1 V q_4__gfpga $end
+$var wire 1 W q_4__bench $end
+$var wire 1 X q_3__gfpga $end
+$var wire 1 Y q_3__bench $end
+$var wire 1 Z q_2__gfpga $end
+$var wire 1 [ q_2__bench $end
+$var wire 1 \ q_1__gfpga $end
+$var wire 1 ] q_1__bench $end
+$var wire 1 ^ q_0__gfpga $end
+$var wire 1 _ q_0__bench $end
+$var reg 1 ` clk $end
+$var reg 1 a q_0__flag $end
+$var reg 1 b q_1__flag $end
+$var reg 1 c q_2__flag $end
+$var reg 1 d q_3__flag $end
+$var reg 1 e q_4__flag $end
+$var reg 1 f q_5__flag $end
+$var reg 1 g q_6__flag $end
+$var reg 1 h q_7__flag $end
+$var reg 1 i rst $end
+$var reg 1 j sim_start $end
+$var integer 32 k nb_error [31:0] $end
+$upscope $end
+$enddefinitions $end
+$comment Show the parameter values. $end
+$dumpall
+$end
+#0
+$dumpvars
+b0 k
+0j
+1i
+0h
+0g
+0f
+0e
+0d
+0c
+0b
+0a
+0`
+x_
+0^
+x]
+0\
+x[
+0Z
+xY
+0X
+xW
+0V
+xU
+0T
+xS
+0R
+xQ
+0P
+b1 O
+0N
+1M
+0L
+0K
+0J
+0I
+0H
+0G
+0F
+0E
+0D
+b100001110010 C
+0B
+b0 A
+1@
+1?
+0>
+0=
+0<
+1;
+0:
+x9
+x8
+x7
+x6
+x5
+x4
+x3
+x2
+x1
+x0
+x/
+x.
+x-
+x,
+x+
+x*
+x)
+0(
+0'
+1&
+bx %
+0$
+0#
+0"
+0!
+$end
+#1000000
+1X
+1T
+1V
+1`
+#1666667
+1>
+#2000000
+0`
+#3000000
+0X
+0T
+1`
+#3333333
+z7
+z5
+z3
+z1
+z/
+z-
+z+
+z)
+b0z000000000z0z00000000zzz0zz000 %
+09
+1(
+1#
+0@
+0?
+#3333334
+b1 A
+0(
+0#
+0>
+#4000000
+0`
+#5000000
+1X
+1T
+0V
+1`
+#5000001
+1(
+1#
+1>
+#6000000
+0`
+#6666668
+b10 A
+0(
+0#
+0>
+#7000000
+0X
+1`
+#8000000
+0`
+#8333335
+1(
+1#
+1>
+#9000000
+1X
+0T
+1V
+1`
+#10000000
+0`
+#10000002
+b11 A
+0(
+0#
+0>
+#11000000
+0X
+1T
+1`
+#11666669
+1(
+1#
+1>
+#12000000
+0i
+0`
+#13000000
+0T
+0V
+1`
+#13333336
+b100 A
+0(
+0#
+0>
+#14000000
+1i
+0`
+#15000000
+1X
+1T
+1V
+1`
+#15000003
+1(
+1#
+1>
+#16000000
+0`
+#16666670
+b101 A
+1B
+0(
+0#
+0>
+#17000000
+0X
+0T
+1`
+#18000000
+0i
+0`
+#18333337
+1(
+1#
+1>
+#19000000
+0V
+1`
+#20000000
+0`
