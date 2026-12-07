@@ -1,8 +1,44 @@
+# Пайплайн multi-stage как сервисы Compose.
+#   docker compose build                     — собрать runtime-образ
+#   docker compose --profile stages build    — все этапы (toolchain и ofsrc
+#                                              независимы -> собираются параллельно)
+#   docker compose up --wait verify          — полный прогон: Yosys->VPR->Shell,
+#                                              затем гейт verify_rram.sh
+# Этапы в Dockerfile: toolchain | ofsrc -> compile -> runtime
+name: memristor-fpga
+
 services:
+  # --- этапы сборки (docker compose --profile stages build) ---
+  toolchain:
+    build:
+      context: .
+      target: toolchain
+    image: openfpga-rram/toolchain:latest
+    profiles: [stages]
+    command: ["true"]
+
+  ofsrc:
+    build:
+      context: .
+      target: ofsrc
+    image: openfpga-rram/ofsrc:latest
+    profiles: [stages]
+    command: ["true"]
+
+  compile:
+    build:
+      context: .
+      target: compile
+    image: openfpga-rram/compile:latest
+    profiles: [stages]
+    command: ["true"]
+    depends_on: [toolchain, ofsrc]
+
+  # --- сборка прогона fabric-архитектуры ---
   openfpga:
-    # Собирается из multi-stage Dockerfile: патченные RRAM-бинарники +
-    # RRAM-ячейки уже в составе образа (см. stage "runtime")
-    build: .
+    build:
+      context: .
+      target: runtime
     image: openfpga-rram:patched
     working_dir: /opt/openfpga
     environment:
@@ -11,3 +47,24 @@ services:
       - type: bind
         source: .
         target: /opt/openfpga/openfpga_flow/tasks/memristor_fir
+    command:
+      - python3
+      - openfpga_flow/scripts/run_fpga_task.py
+      - openfpga_flow/tasks/memristor_fir
+      - --show_thread_logs
+
+  # --- гейт доказательства мемристорности (L4 + RRAM-цепочка) ---
+  verify:
+    image: openfpga-rram:patched
+    working_dir: /opt/openfpga
+    volumes:
+      - type: bind
+        source: .
+        target: /opt/openfpga/openfpga_flow/tasks/memristor_fir
+    depends_on:
+      openfpga:
+        condition: service_completed_successfully
+    command:
+      - bash
+      - openfpga_flow/tasks/memristor_fir/tests/verify_rram.sh
+      - openfpga_flow/tasks/memristor_fir/latest

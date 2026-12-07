@@ -63,31 +63,42 @@ from 1T1R cells with `blb`/`wl` programming ports.
 
 ## Running
 
-### Docker (multi-stage Dockerfile — основной путь)
+### Docker Compose — multi-stage пайплайн (основной путь)
 
-`Dockerfile` двухэтапный (**multi-stage**):
+Этапы сборки объявлены как сервисы Compose (`build.target` в Dockerfile).
+Независимые этапы собираются **параллельно**:
 
-1. **build** — `ubuntu:22.04` + тулчейн: клонирует OpenFPGA (pinned к коммиту
-   базового образа `d8714f067`), накатывает патч генерации RRAM-мультиплексоров
-   `patches/role1_run031.patch`, собирает все таргеты (openfpga, vpr, yosys).
-2. **runtime** — официальный `ghcr.io/lnis-uofu/openfpga-master:latest`, в
-   который поверх кладутся патченные бинарники и RRAM-ячейки
-   (`rram_1t1r.v`, `rram_ccff.v`) в библиотеку клеток.
+```text
+toolchain (apt+тулчейн) ─┐
+                         ├─► compile (патч RRAM-mux + cmake/ccache) ─► runtime
+ofsrc (git clone+submod)─┘
+```
 
-Это ускоряет развертывание: одна команда собирает готовую среду, исходники и
-патч зашиты в образ, ничего не нужно копировать вручную.
+* `toolchain` — apt-зависимости + cmake 3.31 (yosys требует ≥ 3.28), кэш apt/pip
+  через BuildKit cache-mounts.
+* `ofsrc` — клон OpenFPGA (pinned к коммиту базового образа `d8714f067`)
+  со сабмодулями; идёт параллельно с apt.
+* `compile` — накатывает `patches/role1_run031.patch` (генерация RRAM-mux,
+  неполная в стоковом master), собирает openfpga/vpr/yosys c ccache.
+* `runtime` — официальный `ghcr.io/lnis-uofu/openfpga-master:latest` +
+  патченные бинарники + RRAM-ячейки в библиотеке клеток.
 
 ```bash
-# сборка образа (кэшируется; повторные сборки идут из кэша)
-docker build -t openfpga-rram:patched .
+# сборка всех этапов (toolchain и ofsrc — параллельно)
+docker compose --profile stages build
 
-# или через compose (соберет и запустит task memristor_fir)
-docker compose build
-docker compose run --rm openfpga bash -c "
-  python3 openfpga_flow/scripts/run_fpga_task.py \
-    /opt/openfpga/openfpga_flow/tasks/memristor_fir --show_thread_logs
-"
+# полный прогон: Yosys -> VPR -> OpenFPGA Shell, затем гейт verify_rram.sh
+docker compose up --wait verify
+
+# только flow
+docker compose run --rm openfpga
+
+# интерактив
+docker compose run --rm openfpga bash
 ```
+
+Повторные сборки проходят быстро: layer-кэш + ccache/apt cache-mounts
+(без изменений исходников — секунды).
 
 ### Native (VM Ubuntu)
 
