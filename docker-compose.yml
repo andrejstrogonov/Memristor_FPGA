@@ -1,48 +1,34 @@
-# Пайплайн multi-stage как сервисы Compose.
-#   docker compose build                     — собрать runtime-образ
-#   docker compose --profile stages build    — все этапы (toolchain и ofsrc
-#                                              независимы -> собираются параллельно)
-#   docker compose up --wait verify          — полный прогон: Yosys->VPR->Shell,
-#                                              затем гейт verify_rram.sh
-# Этапы в Dockerfile: toolchain | ofsrc -> compile -> runtime
+# Состав:
+#   jenkins   — оркестратор пайплайна (Jenkinsfile); видит хостовый Docker
+#               через сокет, общий BuildKit-кэш с локальными сборками
+#   openfpga  — прогон задачи Yosys->VPR->OpenFPGA Shell (образ из Dockerfile,
+#               LD_LIBRARY_PATH уже зашит в runtime-стадию)
+#   verify    — локальный гейт tests/verify_rram.sh после flow
+#
+#   docker compose up -d jenkins        — поднять CI (http://localhost:8080)
+#   docker compose run --rm openfpga    — только flow
+#   docker compose up --wait verify     — flow + гейт мемристорности
 name: memristor-fpga
 
 services:
-  # --- этапы сборки (docker compose --profile stages build) ---
-  toolchain:
-    build:
-      context: .
-      target: toolchain
-    image: openfpga-rram/toolchain:latest
-    profiles: [stages]
-    command: ["true"]
+  jenkins:
+    build: ./jenkins
+    image: memristor-fpga/jenkins:latest
+    container_name: jenkins-ci
+    restart: unless-stopped
+    user: root
+    ports:
+      - "8080:8080"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
 
-  ofsrc:
-    build:
-      context: .
-      target: ofsrc
-    image: openfpga-rram/ofsrc:latest
-    profiles: [stages]
-    command: ["true"]
-
-  compile:
-    build:
-      context: .
-      target: compile
-    image: openfpga-rram/compile:latest
-    profiles: [stages]
-    command: ["true"]
-    depends_on: [toolchain, ofsrc]
-
-  # --- сборка прогона fabric-архитектуры ---
   openfpga:
     build:
       context: .
       target: runtime
     image: openfpga-rram:patched
     working_dir: /opt/openfpga
-    environment:
-      - LD_LIBRARY_PATH=/opt/openfpga/build/yosys:/opt/openfpga/build/openfpga
     volumes:
       - type: bind
         source: .
@@ -53,7 +39,6 @@ services:
       - openfpga_flow/tasks/memristor_fir
       - --show_thread_logs
 
-  # --- гейт доказательства мемристорности (L4 + RRAM-цепочка) ---
   verify:
     image: openfpga-rram:patched
     working_dir: /opt/openfpga
@@ -68,3 +53,6 @@ services:
       - bash
       - openfpga_flow/tasks/memristor_fir/tests/verify_rram.sh
       - openfpga_flow/tasks/memristor_fir/latest
+
+volumes:
+  jenkins_home:

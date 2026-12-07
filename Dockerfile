@@ -1,17 +1,17 @@
-# syntax=docker/dockerfile=1.7
+# syntax=docker/dockerfile:1.7
 # ============================================================================
-# Multi-stage пайплайн Memristor_FPGA (оркестрируется docker compose):
+# Multi-stage пайплайн Memristor_FPGA (оркестрируется Jenkinsfile):
 #
 #   toolchain ─┐   (apt + тулчейн; CPU/IO)
 #              ├─► compile ─► runtime (= openfpga-rram:patched)
 #   ofsrc     ─┘   (git clone + submodules; сеть)
 #
-# toolchain и ofsrc — независимые ветки: Compose/BuildKit собирают их
-# ПАРАЛЛЕЛЬНО. Повторные сборки быстрые: layer-кэш + cache-mount'ы
-# (apt, pip, ccache).
+# toolchain и ofsrc — независимые ветки: BuildKit/Jenkins собирают их
+# ПАРАЛЛЕЛЬНО (parallel в Jenkinsfile). Повторные сборки быстрые: layer-кэш +
+# cache-mount'ы (apt, pip, ccache).
 #
-# Пайплайн целиком:   docker compose up --wait verify
-# Только сборка:      docker compose build
+# CI:     Jenkinsfile (docker build --target <stage>)
+# Локально: docker compose build && docker compose up --wait verify
 # ============================================================================
 ARG OF_IMAGE=ghcr.io/lnis-uofu/openfpga-master:latest
 
@@ -23,7 +23,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
       build-essential ninja-build ccache patch git perl pkg-config \
       autoconf automake tcl tcl-dev tk tk-dev flex bison gawk \
-      ca-certificates swig libgtest-dev \
+      ca-certificates swig libgtest-dev capnproto libcapnp-dev \
       libboost-all-dev libevent-dev libjson-c-dev libreadline-dev \
       libtbb-dev libffi-dev zlib1g-dev \
       python3 python3-pip
@@ -45,8 +45,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 RUN git clone --filter=blob:none "${OF_REPO}" /opt/openfpga \
     && cd /opt/openfpga \
     && git checkout "${OF_REF}" \
-    && git submodule update --init --recursive --depth 1 \
-    && rm -rf .git */.git */*/.git
+    && git submodule update --init --recursive --depth 1
+# ВАЖНО: .git сабмодулей не удалять — yosys (YosysAbcSubmodule.cmake)
+# требует наличие abc/.git на этапе configure.
 
 # ---------- Stage 2: compile (ждет обе ветки) ----------
 FROM toolchain AS compile
@@ -68,4 +69,5 @@ FROM ${OF_IMAGE} AS runtime
 COPY --from=compile /opt/openfpga/build/ /opt/openfpga/build/
 # RRAM-ячейки в библиотеку клеток — образ самодостаточен
 COPY rram_1t1r.v rram_ccff.v /opt/openfpga/openfpga_flow/openfpga_cell_library/verilog/
+ENV LD_LIBRARY_PATH=/opt/openfpga/build/yosys:/opt/openfpga/build/openfpga
 CMD ["/bin/bash"]

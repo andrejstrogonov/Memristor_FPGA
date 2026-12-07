@@ -63,42 +63,33 @@ from 1T1R cells with `blb`/`wl` programming ports.
 
 ## Running
 
-### Docker Compose — multi-stage пайплайн (основной путь)
+### CI: Jenkins (основной путь)
 
-Этапы сборки объявлены как сервисы Compose (`build.target` в Dockerfile).
-Независимые этапы собираются **параллельно**:
-
-```text
-toolchain (apt+тулчейн) ─┐
-                         ├─► compile (патч RRAM-mux + cmake/ccache) ─► runtime
-ofsrc (git clone+submod)─┘
-```
-
-* `toolchain` — apt-зависимости + cmake 3.31 (yosys требует ≥ 3.28), кэш apt/pip
-  через BuildKit cache-mounts.
-* `ofsrc` — клон OpenFPGA (pinned к коммиту базового образа `d8714f067`)
-  со сабмодулями; идёт параллельно с apt.
-* `compile` — накатывает `patches/role1_run031.patch` (генерация RRAM-mux,
-  неполная в стоковом master), собирает openfpga/vpr/yosys c ccache.
-* `runtime` — официальный `ghcr.io/lnis-uofu/openfpga-master:latest` +
-  патченные бинарники + RRAM-ячейки в библиотеке клеток.
+`Jenkinsfile` повторяет стадии multi-stage Dockerfile (`--target toolchain/ofsrc/compile/runtime`);
+независимые `toolchain` и `ofsrc` запускаются в `parallel`. После сборки идут
+`flow` (Yosys → VPR → OpenFPGA Shell, артефакты архивируются) и `verify`
+(гейт `tests/verify_rram.sh`). Статус стадий — Workflow API
+(`/job/<job>/<n>/wfapi/describe`), лог стадии — `consoleText`.
 
 ```bash
-# сборка всех этапов (toolchain и ofsrc — параллельно)
-docker compose --profile stages build
-
-# полный прогон: Yosys -> VPR -> OpenFPGA Shell, затем гейт verify_rram.sh
-docker compose up --wait verify
-
-# только flow
-docker compose run --rm openfpga
-
-# интерактив
-docker compose run --rm openfpga bash
+docker compose up -d jenkins      # CI на http://localhost:8080
+# пароль: docker compose exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
+# тип задачи: Pipeline -> SCM: git (URL репо) -> Script: Jenkinsfile
 ```
 
-Повторные сборки проходят быстро: layer-кэш + ccache/apt cache-mounts
-(без изменений исходников — секунды).
+### Docker Compose (локально)
+
+Этапы сборки (`build.target` в Dockerfile): `toolchain` (apt+cmake) и
+`ofsrc` (клон OpenFPGA, pinned `d8714f067`) независимы и кэшируются; `compile`
+накатывает `patches/role1_run031.patch` (генерация RRAM-mux, неполная в
+стоковом master) и собирает openfpga/vpr/yosys с ccache; `runtime` —
+официальный образ + патченные бинарники + RRAM-ячейки в библиотеке клеток.
+
+```bash
+docker compose build              # образ openfpga-rram:patched (cache-mounts: apt/pip/ccache)
+docker compose run --rm openfpga  # только flow
+docker compose up --wait verify   # flow + гейт verify_rram.sh
+```
 
 ### Native (VM Ubuntu)
 
