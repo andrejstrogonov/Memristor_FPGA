@@ -48,16 +48,26 @@ pipeline {
             when { expression { params.RUN_FLOW } }
             steps {
                 script {
-                    def cid = sh(script: "docker create $IMAGE:patched python3 openfpga_flow/scripts/run_fpga_task.py /opt/openfpga/$TASK", returnStdout: true).trim()
+                    // --user root: файлы задачи загоняются docker cp от root,
+                    // базовый пользователь образа (openfpga_user) не смог бы
+                    // писать в run-каталог.
+                    def cid = sh(script: "docker create --user root $IMAGE:patched python3 openfpga_flow/scripts/run_fpga_task.py /opt/openfpga/$TASK", returnStdout: true).trim()
+                    def rc = 0
                     try {
                         sh "docker cp $WORKSPACE $cid:/opt/openfpga/$TASK"
-                        sh "docker start -a $cid"
-                        sh "docker cp $cid:/opt/openfpga/$TASK/latest/. run-latest"
+                        rc = sh(script: "docker start -a $cid", returnStatus: true)
                     } finally {
+                        // выгружаем результат до удаления контейнера — даже при падении
+                        sh(script: "docker cp $cid:/opt/openfpga/$TASK/latest/. run-latest", returnStatus: true)
                         sh "docker rm -f $cid"
                     }
+                    archiveArtifacts artifacts: 'run-latest/**', allowEmptyArchive: true
+                    // при падении печатаем лог shell-а, чтобы стадия была дидактичной
+                    if (rc != 0) {
+                        sh(script: "tail -n 40 run-latest/vpr_arch_mem/*/*/openfpgashell.log 2>/dev/null || echo 'openfpgashell.log не найден (flow упал до генерации fabric)'", returnStatus: true)
+                        error("Flow завершился с кодом $rc")
+                    }
                 }
-                archiveArtifacts artifacts: 'run-latest/**', allowEmptyArchive: true
             }
         }
 
