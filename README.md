@@ -72,9 +72,12 @@ from 1T1R cells with `blb`/`wl` programming ports.
 (`/job/<job>/<n>/wfapi/describe`), лог стадии — `consoleText`.
 
 ```bash
-docker compose up -d jenkins      # CI на http://localhost:8080
-# пароль: docker compose exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
-# тип задачи: Pipeline -> SCM: git (URL репо) -> Script: Jenkinsfile
+docker compose up -d jenkins      # CI на http://localhost:8081
+# job и сборку можно управлять через REST (tools/jenkins.ps1):
+$env:JENKINS_URL="http://localhost:8081"; $env:JENKINS_USER="..."; $env:JENKINS_TOKEN="..."
+pwsh -File tools/jenkins.ps1 -Action ensure   # создать job из jenkins/job-config.xml
+pwsh -File tools/jenkins.ps1 -Action build    # запустить
+pwsh -File tools/jenkins.ps1 -Action status   # стадии через wfapi/describe
 ```
 
 ### Docker Compose (локально)

@@ -14,9 +14,15 @@ $pair = "$($env:JENKINS_USER):$($env:JENKINS_TOKEN)"
 $b64  = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($pair))
 $auth = @{ Authorization = "Basic $b64" }
 
-function Get-Crumb {
-    (Invoke-RestMethod "$base/crumbIssuer/api/json" -Headers $auth -AllowUnencryptedAuthentication) |
-        ForEach-Object { @{ $_.crumbRequestField = $_.crumb } }
+function Get-CrumbSession {
+    # crumb привязан к JSESSIONID: заголовок и cookie должны быть из одной сессии
+    $sess = $null
+    try {
+        $c = Invoke-RestMethod "$base/crumbIssuer/api/json" -Headers $auth -AllowUnencryptedAuthentication -SessionVariable sess
+        return @{ headers = ($auth + @{ $c.crumbRequestField = $c.crumb }); session = $sess }
+    } catch {
+        return @{ headers = $auth; session = $null }
+    }
 }
 
 switch ($Action) {
@@ -31,18 +37,18 @@ switch ($Action) {
     }
     "ensure" {
         $xml = Get-Content "$PSScriptRoot/../jenkins/job-config.xml" -Raw
-        $h = $auth + (Get-Crumb)
+        $cs = Get-CrumbSession
         try {
-            Invoke-RestMethod "$base/job/$Job/config.xml" -Method Post -Headers $h -ContentType "application/xml" -Body $xml -AllowUnencryptedAuthentication | Out-Null
+            Invoke-RestMethod "$base/job/$Job/config.xml" -Method Post -Headers $cs.headers -WebSession $cs.session -ContentType "application/xml" -Body $xml -AllowUnencryptedAuthentication | Out-Null
             "job $Job updated"
         } catch {
-            Invoke-RestMethod "$base/createItem?name=$Job" -Method Post -Headers $h -ContentType "application/xml" -Body $xml -AllowUnencryptedAuthentication | Out-Null
+            Invoke-RestMethod "$base/createItem?name=$Job" -Method Post -Headers $cs.headers -WebSession $cs.session -ContentType "application/xml" -Body $xml -AllowUnencryptedAuthentication | Out-Null
             "job $Job created"
         }
     }
     "build" {
-        $h = $auth + (Get-Crumb)
-        Invoke-RestMethod "$base/job/$Job/build" -Method Post -Headers $h -AllowUnencryptedAuthentication | Out-Null
+        $cs = Get-CrumbSession
+        Invoke-RestMethod "$base/job/$Job/build" -Method Post -Headers $cs.headers -WebSession $cs.session -AllowUnencryptedAuthentication | Out-Null
         "build queued for $Job"
     }
     "wait" {

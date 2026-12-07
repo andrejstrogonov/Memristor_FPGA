@@ -14,6 +14,12 @@ pipeline {
         TASK  = 'openfpga_flow/tasks/memristor_fir'
     }
 
+    parameters {
+        // Сборка образов всегда; дорогой fabric-flow — по запросу
+        booleanParam(name: 'RUN_FLOW', defaultValue: false,
+                     description: 'Прогнать полный flow (Yosys->VPR->OpenFPGA Shell) и гейт verify_rram.sh')
+    }
+
     stages {
         // Независимые стадии Dockerfile собираются параллельно
         stage('source-stages') {
@@ -39,6 +45,7 @@ pipeline {
         // Файлы задачи загоняем в контейнер через docker cp (без bind-монтов
         // workspace — они не видны хостовому демону изнутри контейнера Jenkins).
         stage('flow') {
+            when { expression { params.RUN_FLOW } }
             steps {
                 script {
                     def cid = sh(script: "docker create $IMAGE:patched python3 openfpga_flow/scripts/run_fpga_task.py /opt/openfpga/$TASK", returnStdout: true).trim()
@@ -56,6 +63,7 @@ pipeline {
 
         // Гейт мемристорности: SRC содержит mux_rram_1level/ccff_rram/rram_1t1r
         stage('verify') {
+            when { expression { params.RUN_FLOW } }
             steps { sh 'bash tests/verify_rram.sh run-latest' }
         }
     }

@@ -66,7 +66,15 @@ RUN --mount=type=cache,target=/ccache \
 
 # ---------- Stage 3: runtime = официальный образ + патченные бинарники ----------
 FROM ${OF_IMAGE} AS runtime
+USER root
+# Старый build-каталог сносится целиком: в нём есть symlink'и, конфликтующие
+# с каталогами собранного дерева (COPY не может заменить каталог файлом)
+RUN rm -rf /opt/openfpga/build
 COPY --from=compile /opt/openfpga/build/ /opt/openfpga/build/
+# runtime-библиотеки, которых нет в базовом образе (наш билд линкуется с ними)
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends libtbb12 libtbbmalloc2
 # RRAM-ячейки в библиотеку клеток — образ самодостаточен
 COPY rram_1t1r.v rram_ccff.v /opt/openfpga/openfpga_flow/openfpga_cell_library/verilog/
 ENV LD_LIBRARY_PATH=/opt/openfpga/build/yosys:/opt/openfpga/build/openfpga
