@@ -11,6 +11,7 @@ pipeline {
 
     environment {
         IMAGE = 'openfpga-rram'
+        IMAGE_TAG = '0.4.0-ubi10.2-of-d8714f067'
         TASK  = 'openfpga_flow/tasks/memristor_fir'
     }
 
@@ -22,36 +23,50 @@ pipeline {
 
     stages {
         // Независимые стадии Dockerfile собираются параллельно
-        stage('source-stages') {
+        stage('independent-stages') {
             parallel {
-                stage('toolchain') {
-                    steps { sh 'docker build --progress=plain --target toolchain -t "$IMAGE:toolchain" .' }
+                stage('build-deps') {
+                    options { timeout(time: 30, unit: 'MINUTES') }
+                    steps { sh 'docker build --progress=plain --target build-deps -t "$IMAGE:build-deps" .' }
                 }
                 stage('ofsrc') {
+                    options { timeout(time: 30, unit: 'MINUTES') }
                     steps { sh 'docker build --progress=plain --target ofsrc -t "$IMAGE:ofsrc" .' }
+                }
+                stage('runtime-base') {
+                    options { timeout(time: 20, unit: 'MINUTES') }
+                    steps { sh 'docker build --progress=plain --target runtime-base -t "$IMAGE:runtime-base" .' }
                 }
             }
         }
 
+        stage('patched-source') {
+            options { timeout(time: 15, unit: 'MINUTES') }
+            steps { sh 'docker build --progress=plain --target patched-source -t "$IMAGE:patched-source" .' }
+        }
+
         stage('compile') {
+            options { timeout(time: 120, unit: 'MINUTES') }
             steps { sh 'docker build --progress=plain --target compile -t "$IMAGE:compile" .' }
         }
 
         stage('runtime') {
-            steps { sh 'docker build --progress=plain --target runtime -t "$IMAGE:patched" .' }
+            options { timeout(time: 30, unit: 'MINUTES') }
+            steps { sh 'docker build --progress=plain --target runtime -t "$IMAGE:$IMAGE_TAG" .' }
         }
 
         // Полный flow (Yosys -> VPR -> OpenFPGA Shell) в собранном образе.
         // Файлы задачи загоняем в контейнер через docker cp (без bind-монтов
         // workspace — они не видны хостовому демону изнутри контейнера Jenkins).
         stage('flow') {
+            options { timeout(time: 120, unit: 'MINUTES') }
             when { expression { params.RUN_FLOW } }
             steps {
                 script {
                     // --user root: файлы задачи загоняются docker cp от root,
                     // базовый пользователь образа (openfpga_user) не смог бы
                     // писать в run-каталог.
-                    def cid = sh(script: "docker create --user root $IMAGE:patched python3 openfpga_flow/scripts/run_fpga_task.py /opt/openfpga/$TASK", returnStdout: true).trim()
+                    def cid = sh(script: "docker create --user root $IMAGE:$IMAGE_TAG python3 openfpga_flow/scripts/run_fpga_task.py /opt/openfpga/$TASK", returnStdout: true).trim()
                     def rc = 0
                     try {
                         sh "docker cp $WORKSPACE $cid:/opt/openfpga/$TASK"
@@ -74,6 +89,7 @@ pipeline {
 
         // Гейт мемристорности: SRC содержит mux_rram_1level/ccff_rram/rram_1t1r
         stage('verify') {
+            options { timeout(time: 10, unit: 'MINUTES') }
             when { expression { params.RUN_FLOW } }
             steps { sh 'bash tests/verify_rram.sh run-latest' }
         }
@@ -85,3 +101,4 @@ pipeline {
         }
     }
 }
+

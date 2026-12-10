@@ -1,82 +1,82 @@
 # syntax=docker/dockerfile:1.7
-# ============================================================================
-# Multi-stage пайплайн Memristor_FPGA (оркестрируется Jenkinsfile):
-#
-#   toolchain ─┐   (apt + тулчейн; CPU/IO)
-#              ├─► compile ─► runtime (= openfpga-rram:patched)
-#   ofsrc     ─┘   (git clone + submodules; сеть)
-#
-# toolchain и ofsrc — независимые ветки: BuildKit/Jenkins собирают их
-# ПАРАЛЛЕЛЬНО (parallel в Jenkinsfile). Повторные сборки быстрые: layer-кэш +
-# cache-mount'ы (apt, pip, ccache).
-#
-# CI:     Jenkinsfile (docker build --target <stage>)
-# Локально: docker compose build && docker compose up --wait verify
-# ============================================================================
-ARG OF_IMAGE=ghcr.io/lnis-uofu/openfpga-master:latest
+# Red Hat Universal Base Image 10 Minimal; GCC 14 satisfies OpenFPGA's compiler requirement.
+ARG UBI_IMAGE=registry.access.redhat.com/ubi10/ubi-minimal:10.2
 
-# ---------- Stage 1a: toolchain (параллельно с ofsrc) ----------
-FROM ubuntu:22.04 AS toolchain
-ENV DEBIAN_FRONTEND=noninteractive
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    apt-get update && apt-get install -y --no-install-recommends \
-      build-essential ninja-build ccache patch git perl pkg-config \
-      autoconf automake tcl tcl-dev tk tk-dev flex bison gawk wget curl \
-      ca-certificates swig libgtest-dev capnproto libcapnp-dev \
-      libboost-all-dev libevent-dev libjson-c-dev libreadline-dev \
-      libtbb-dev libffi-dev zlib1g-dev \
-      python3 python3-pip
-# yosys требует cmake >= 3.28 (в jammy — 3.22); pip даёт 3.31 (не 4.x —
-# 4.x ломает old-style subprojects)
-RUN --mount=type=cache,target=/root/.cache/pip \
-    pip3 install "cmake==3.31.6"
-ENV CCACHE_DIR=/ccache
+# Independent build dependency branch.
+FROM ${UBI_IMAGE} AS build-deps
+RUN microdnf install -y --setopt=install_weak_deps=0 \
+      gcc gcc-c++ make cmake ninja-build ccache patch git perl pkgconf-pkg-config \
+      autoconf automake tcl-devel tk-devel flex bison gawk wget curl ca-certificates \
+      swig gtest-devel boost-devel libevent-devel json-c-devel \
+      readline-devel tbb-devel libffi-devel zlib-devel eigen3-devel libxml2-devel \
+      python3 python3-pip \
+    && microdnf clean all
+ENV CCACHE_DIR=/ccache CCACHE_MAXSIZE=5G CCACHE_COMPILERCHECK=content
 
-# ---------- Stage 1b: исходники OpenFPGA (параллельно с toolchain) ----------
-FROM ubuntu:22.04 AS ofsrc
+# capnproto is shipped in RHEL 10 CRB, which is not enabled in UBI Minimal;
+# build its pinned upstream release locally instead of mixing system repos.
+FROM build-deps AS capnproto
+ARG CAPNPROTO_VERSION=0.9.2
+RUN git clone --depth 1 --branch "v${CAPNPROTO_VERSION}" \
+      https://github.com/capnproto/capnproto.git /tmp/capnproto \
+    && cmake -S /tmp/capnproto/c++ -B /tmp/capnproto-build \
+      -DBUILD_TESTING=OFF -DWITH_OPENSSL=OFF \
+    && cmake --build /tmp/capnproto-build -j "$(nproc)" \
+    && cmake --install /tmp/capnproto-build
+
+# Source checkout runs independently of compiler setup.
+FROM ${UBI_IMAGE} AS ofsrc
 ARG OF_REPO=https://github.com/lnis-uofu/OpenFPGA.git
-# коммит, из которого собран официальный runtime-образ (.TAGGED_COMMIT)
 ARG OF_REF=d8714f067
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    apt-get update && apt-get install -y --no-install-recommends \
-      git ca-certificates
+RUN microdnf install -y --setopt=install_weak_deps=0 git ca-certificates \
+    && microdnf clean all
 RUN git clone --filter=blob:none "${OF_REPO}" /opt/openfpga \
     && cd /opt/openfpga \
     && git checkout "${OF_REF}" \
     && git submodule update --init --recursive --depth 1
-# ВАЖНО: .git сабмодулей не удалять — yosys (YosysAbcSubmodule.cmake)
-# требует наличие abc/.git на этапе configure.
 
-# ---------- Stage 2: compile (ждет обе ветки) ----------
-FROM toolchain AS compile
+# Independent minimal glibc runtime branch.
+FROM ${UBI_IMAGE} AS runtime-base
+RUN microdnf install -y --setopt=install_weak_deps=0 \
+      bash ca-certificates git perl python3 python3-pip tcl tk tbb iverilog \
+    && microdnf clean all
+WORKDIR /opt/openfpga
+
+FROM capnproto AS patched-source
 WORKDIR /opt/openfpga
 COPY --from=ofsrc /opt/openfpga ./
-# Патч генерации RRAM-mux модулей (в master генерация RRAM-мультиплексоров
-# неполная: build_rram_mux_module делает только оболочку -> assert на _mem)
 COPY patches/role1_run031.patch /tmp/rram_mux.patch
 RUN patch -p1 --quiet < /tmp/rram_mux.patch
-RUN --mount=type=cache,target=/ccache \
-    cmake -S . -B build -DCMAKE_BUILD_TYPE=release \
+
+FROM patched-source AS compile
+RUN --mount=type=cache,target=/ccache,sharing=locked \
+    cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=release \
       -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-    && cmake --build build -j "$(nproc)" \
+    && cmake --build build --parallel "$(nproc)" \
     && find build -name '*.o' -delete \
     && rm -rf build/CMakeFiles
 
-# ---------- Stage 3: runtime = официальный образ + патченные бинарники ----------
-FROM ${OF_IMAGE} AS runtime
-USER root
-# Старый build-каталог сносится целиком: в нём есть symlink'и, конфликтующие
-# с каталогами собранного дерева (COPY не может заменить каталог файлом)
-RUN rm -rf /opt/openfpga/build
-COPY --from=compile /opt/openfpga/build/ /opt/openfpga/build/
-# runtime-библиотеки, которых нет в базовом образе (наш билд линкуется с ними)
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    apt-get update && apt-get install -y --no-install-recommends libtbb12 libtbbmalloc2
-# RRAM-ячейки в библиотеку клеток — образ самодостаточен
+# Extract only the glibc shared-library closure used by built executables.
+FROM compile AS glibc-runtime-libs
+RUN set -eu; mkdir -p /glibc-libs; \
+    find build -type f -executable -print | while IFS= read -r bin; do \
+      ldd "$bin" 2>/dev/null || true; \
+    done | awk '$2 == "=>" && $3 ~ /^\// {print $3} $1 ~ /^\// {print $1}' | sort -u \
+    | while read -r lib; do \
+        [ -f "$lib" ] || continue; \
+        mkdir -p "/glibc-libs$(dirname "$lib")"; \
+        cp -L "$lib" "/glibc-libs$lib"; \
+      done
+
+# BuildKit compiles OpenFPGA while preparing the minimal runtime base.
+FROM runtime-base AS runtime
+COPY --from=compile /opt/openfpga/ ./
+COPY --from=glibc-runtime-libs /glibc-libs/ /
 COPY rram_1t1r.v rram_ccff.v /opt/openfpga/openfpga_flow/openfpga_cell_library/verilog/
-ENV LD_LIBRARY_PATH=/opt/openfpga/build/yosys:/opt/openfpga/build/openfpga
-WORKDIR /opt/openfpga
+ENV LD_LIBRARY_PATH=/opt/openfpga/build/yosys:/opt/openfpga/build/openfpga:/lib64:/usr/lib64
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python3 -m pip install --no-cache-dir -r requirements.txt \
+    && find build -type f -executable -exec sh -c \
+         'ldd "$1" > /tmp/ldd.out 2>&1 || true; if grep -q "not found" /tmp/ldd.out; then cat /tmp/ldd.out; exit 1; fi' \
+         sh {} \;
 CMD ["/bin/bash"]

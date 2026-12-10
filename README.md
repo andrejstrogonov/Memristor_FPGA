@@ -114,11 +114,10 @@ pwsh -File tools/jenkins.ps1 -Action status   # стадии через wfapi/de
 
 ### Docker Compose (локально)
 
-Этапы сборки (`build.target` в Dockerfile): `toolchain` (apt+cmake) и
-`ofsrc` (клон OpenFPGA, pinned `d8714f067`) независимы и кэшируются; `compile`
-накатывает `patches/role1_run031.patch` (генерация RRAM-mux, неполная в
-стоковом master) и собирает openfpga/vpr/yosys с ccache; `runtime` —
-официальный образ + патченные бинарники + RRAM-ячейки в библиотеке клеток.
+Независимые Docker stages `build-deps`, `ofsrc` и `runtime-base` могут
+собираться BuildKit параллельно. Все stages используют Red Hat UBI 10 Minimal
+с glibc. Затем отдельные stages накладывают RRAM-патч, собирают OpenFPGA и
+переносят в runtime используемые исполняемыми файлами системные библиотеки.
 
 ```bash
 docker compose build              # образ openfpga-rram:patched (cache-mounts: apt/pip/ccache)

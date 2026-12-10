@@ -198,11 +198,10 @@ docker compose run --rm openfpga        # только flow
 docker compose up --wait verify         # flow + гейт мемристорности
 ```
 
-Структура образа (4 стадии): `toolchain` (apt/pip/cmake/ccache) и `ofsrc`
-(клон OpenFPGA `d8714f067` + submodules) собираются параллельно; `compile`
-накатывает патч и собирает инструменты; `runtime` — официальный образ +
-патченные бинарники + RRAM-ячейки. Повторные сборки ускоряются layer-кэшем
-и cache-mount'ами apt/pip/ccache.
+Независимые Docker stages `build-deps`, `ofsrc` и `runtime-base` могут
+собираться BuildKit параллельно. Все stages используют Red Hat UBI 10 Minimal
+с glibc. Затем отдельные stages накладывают RRAM-патч, собирают OpenFPGA и
+переносят в runtime используемые исполняемыми файлами системные библиотеки.
 
 Результаты появляются в каталоге проекта (bind-mount в
 `.../tasks/memristor_fir`): `runNNN/` и symlink `latest/`, внутри —

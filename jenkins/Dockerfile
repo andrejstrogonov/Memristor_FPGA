@@ -1,15 +1,8 @@
-# Jenkins LTS + docker CLI (через проброшенный хостовый docker.sock —
-# общий BuildKit-кэш с локальными сборками: повторные стадии пролетают за секунды)
-FROM jenkins/jenkins:lts-jdk21
+# Exact Jenkins LTS release; Alpine variant keeps the controller image aligned
+# with the toolchain container family.
+FROM jenkins/jenkins:2.580.3-lts-alpine
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl gnupg git \
-    && install -m 0755 -d /etc/apt/keyrings \
-    && curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc \
-    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian bookworm stable" > /etc/apt/sources.list.d/docker.list \
-    && apt-get update && apt-get install -y --no-install-recommends \
-      docker-ce-cli docker-buildx-plugin docker-compose-plugin \
-    && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache ca-certificates curl git docker-cli docker-cli-buildx docker-cli-compose
 
 # Плагины stage-view (wfapi/describe) и git — если ещё не в jenkins_home
 COPY plugins.txt /usr/share/jenkins/ref/plugins.txt
