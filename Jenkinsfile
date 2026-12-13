@@ -13,6 +13,9 @@ pipeline {
         IMAGE = 'openfpga-rram'
         IMAGE_TAG = '0.4.0-ubi10.2-of-d8714f067'
         TASK  = 'openfpga_flow/tasks/memristor_fir'
+        // Параметры также доступны в sh, но фиксируем имя docker-репозитория
+        // Nexus явно: путь образа — $NEXUS_HOST/<repo>/<image>:<tag>.
+        NEXUS_DOCKER_REPO = "${params.NEXUS_DOCKER_REPO}"
     }
 
     parameters {
@@ -33,9 +36,13 @@ pipeline {
                      description: 'Этап 2: дополнительно собрать Verilator-бинарь и прогнать длинную последовательность векторов')
         booleanParam(name: 'DEPLOY_NEXUS', defaultValue: false,
                      description: 'Deploy в Nexus и Komodo: docker-образ + артефакты flow + дистрибутив')
-        // Nexus (Nexus 3)
-        string(name: 'NEXUS_HOST', defaultValue: 'localhost:8084',
+        // Nexus (Nexus 3). Внутри Jenkins-контейнера localhost — это сам
+        // Jenkins, поэтому docker connector доступен как host.docker.internal
+        // (extra_hosts в docker-compose.yml) или по IP ВМ.
+        string(name: 'NEXUS_HOST', defaultValue: 'host.docker.internal:8084',
                description: 'Nexus docker-registry connector (host:port)')
+        string(name: 'NEXUS_DOCKER_REPO', defaultValue: 'openfpga',
+               description: 'Nexus docker hosted-репозиторий (path после host:port)')
         string(name: 'NEXUS_URL', defaultValue: 'http://nexus:8081',
                description: 'Nexus UI/REST из сети compose')
         string(name: 'NEXUS_RAW_REPO', defaultValue: 'openfpga-artifacts',
@@ -107,10 +114,13 @@ pipeline {
                     if (params.OPENFPGA_ARCH_XML) {
                         sh "printf '%s' '$params.OPENFPGA_ARCH_XML' | base64 -d > openfpga_arch_mem.xml"
                     }
-                    def benchArgs = (params.BENCHMARKS && params.BENCHMARKS != 'all')
-                        ? "--benchmarks ${params.BENCHMARKS}" : ""
+                    // --profile сам задаёт набор бенчмарков (bench0,bench3 /
+                    // bench1,bench2) и имеет приоритет над --benchmarks.
+                    def benchArgs = ""
                     if (params.PROFILE && params.PROFILE != 'all') {
-                        benchArgs += " --profile ${params.PROFILE}"
+                        benchArgs = "--profile ${params.PROFILE}"
+                    } else if (params.BENCHMARKS && params.BENCHMARKS != 'all') {
+                        benchArgs = "--benchmarks ${params.BENCHMARKS}"
                     }
                     def runCmd = params.RUNNER == 'python'
                         ? "python3 openfpga_flow/scripts/run_fpga_task.py /opt/openfpga/$TASK --show_thread_logs"
@@ -152,7 +162,7 @@ pipeline {
         // 4-state проверки X/Z после сброса, HRS<->LRS, конфликты на inout BL/WL.
         stage('verify-cells-icarus') {
             options { timeout(time: 30, unit: 'MINUTES') }
-            when { expression { params.RUN_FLOW } }
+            when { expression { params.RUN_FLOW && (params.PROFILE == 'all' || params.PROFILE == 'verify_cells_icarus') } }
             steps {
                 sh "docker run --rm -v $WORKSPACE/run-latest:/work:ro -v $WORKSPACE/tests:/tests:ro $IMAGE:$IMAGE_TAG bash /tests/verify_cells_icarus.sh /work"
             }
@@ -162,7 +172,7 @@ pipeline {
         // lint + elaboration (--cc -O0 --timing); длинный прогон при VERILATOR_RUN=1.
         stage('verify-fabric-verilator') {
             options { timeout(time: 90, unit: 'MINUTES') }
-            when { expression { params.RUN_FLOW } }
+            when { expression { params.RUN_FLOW && (params.PROFILE == 'all' || params.PROFILE == 'verify_fabric_verilator') } }
             steps {
                 sh "docker run --rm -e VERILATOR_RUN=${params.VERILATOR_RUN ? '1' : '0'} -v $WORKSPACE/run-latest:/work:ro -v $WORKSPACE/tests:/tests:ro $IMAGE:$IMAGE_TAG bash /tests/verify_fabric_verilator.sh /work"
             }
@@ -185,13 +195,16 @@ pipeline {
                                          usernameVariable: 'KOMODO_USER',
                                          passwordVariable: 'KOMODO_PASS'),
                     ]) {
-                        // Nexus: registry host:port без префикса
+                        // Nexus docker-hosted: имя образа обязано начинаться с
+                        // имени репозитория Nexus (`openfpga`), иначе registry
+                        // трактует `openfpga-rram` как несуществующий repo и
+                        // push падает с 404/denied.
                         sh '''
                             printf '%s\n' "$NEXUS_PASS" | docker login "$NEXUS_HOST" -u "$NEXUS_USER" --password-stdin
-                            docker tag $IMAGE:$IMAGE_TAG $NEXUS_HOST/$IMAGE:$IMAGE_TAG
-                            docker push $NEXUS_HOST/$IMAGE:$IMAGE_TAG
+                            docker tag $IMAGE:$IMAGE_TAG $NEXUS_HOST/$NEXUS_DOCKER_REPO/$IMAGE:$IMAGE_TAG
+                            docker push $NEXUS_HOST/$NEXUS_DOCKER_REPO/$IMAGE:$IMAGE_TAG
                             docker logout "$NEXUS_HOST"
-                            echo "++ Nexus: $NEXUS_HOST/$IMAGE:$IMAGE_TAG"
+                            echo "++ Nexus: $NEXUS_HOST/$NEXUS_DOCKER_REPO/$IMAGE:$IMAGE_TAG"
                         '''
                         // Komodo: docker push с префиксом docker-репозитория.
                         // Не фатально: поднятый Komodo (moghtech) не является
@@ -223,9 +236,10 @@ pipeline {
                         sh '''
                             tar czf memristor-fpga-dist.tgz \
                               Dockerfile docker-compose.yml docker-compose.desktop.yml \
-                              Jenkinsfile Jenkinsfile rram_1t1r.v rram_ccff.v \
+                              Jenkinsfile rram_1t1r.v rram_ccff.v rram_prog_cells.v \
+                              openfpga_arch_mem.xml vpr_arch_mem.xml patches \
                               runner tools monitoring config .env.example \
-                              README.md RUN_GUIDE.md 2>/dev/null || true
+                              README.md RUN_GUIDE.md
                             curl -fsS -u "$NEXUS_USER:$NEXUS_PASS" \
                               --upload-file memristor-fpga-dist.tgz \
                               "$NEXUS_URL/repository/$NEXUS_RAW_REPO/$BUILD_NUMBER/memristor-fpga-dist.tgz"

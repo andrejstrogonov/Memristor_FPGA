@@ -318,6 +318,19 @@ bash tools/grafana_import.sh     # Prometheus datasource (uid: prometheus) + д�
 достаточно добавить из `monitoring/prometheus/prometheus.yml` джобы
 `node-exporter` и `jenkins` (см. `up{job="..."}`).
 
+Логи и трейсы CI: `loki`, `tempo` и `alloy` поднимаются тем же compose:
+
+```bash
+docker compose up -d loki tempo alloy
+docker compose ps loki tempo alloy
+docker compose logs --tail 50 alloy     # отправка docker-логов в Loki
+```
+
+Alloy собирает stdout/stderr контейнеров (Jenkins, одноразовых flow-контейнеров)
+и OTLP-трейсы; Grafana видит их через datasource-ы `loki`/`tempo` из
+`monitoring/grafana/provisioning/datasources/observability.yml`. Имя внешней
+сети Grafana при необходимости задаётся `GRAFANA_NETWORK` (см. `.env.example`).
+
 ### 4.5. Nexus + Komodo — хранение артефактов
 
 Обе системы уже запущены. Один раз провизорить репозитории:
@@ -333,7 +346,7 @@ docker `openfpga-docker` + generic `openfpga-artifacts`.
 
 Деплой из Jenkins (`DEPLOY_NEXUS=true`, креды — credentials `nexus` и `komodo`):
 
-* образ `openfpga-rram:<tag>` → Nexus `$NEXUS_HOST/openfpga-rram:<tag>` и
+* образ `openfpga-rram:<tag>` → Nexus `$NEXUS_HOST/$NEXUS_DOCKER_REPO/openfpga-rram:<tag>` и
   Komodo `$KOMODO_HOST/$KOMODO_DOCKER_REPO/openfpga-rram:<tag>`;
 * артефакты flow → `$NEXUS_URL/repository/$NEXUS_RAW_REPO/<build>/run-latest.tgz`
   и `$KOMODO_URL/$KOMODO_RAW_REPO/<build>/run-latest.tgz`.
@@ -372,7 +385,7 @@ Grafana/Prometheus, а пересборка и деплой идут через 
 
 ```bash
 # На стороне Кирилла (см. docker-compose.desktop.yml):
-#   docker login $NEXUS_HOST && docker pull $NEXUS_HOST/openfpga-rram:<tag>
+#   docker login $NEXUS_HOST && docker pull $NEXUS_HOST/${NEXUS_DOCKER_REPO:-openfpga}/openfpga-rram:<tag>
 docker compose -f docker-compose.desktop.yml --env-file .env up -d conductor
 # форма: http://localhost:8085
 ```

@@ -27,6 +27,10 @@ services:
     volumes:
       - jenkins_home:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
+    # Nexus/Komodo docker connectors опубликованы на хосте; из контейнера
+    # Jenkins они доступны через host.docker.internal (а не localhost).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   openfpga:
     build:
@@ -91,6 +95,52 @@ services:
       - openfpga_flow/tasks/memristor_fir/tests/verify_rram.sh
       - openfpga_flow/tasks/memristor_fir/latest
 
+  loki:
+    image: grafana/loki:latest
+    container_name: loki
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/config.yml"]
+    ports:
+      - "3100:3100"
+    networks:
+      - grafana
+    volumes:
+      - ./monitoring/loki/config.yml:/etc/loki/config.yml:ro
+      - loki_data:/loki
+
+  tempo:
+    image: grafana/tempo:latest
+    container_name: tempo
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo/config.yml"]
+    ports:
+      - "3200:3200"
+      - "4317:4317"
+      - "4318:4318"
+    networks:
+      - grafana
+    volumes:
+      - ./monitoring/tempo/config.yml:/etc/tempo/config.yml:ro
+      - tempo_data:/var/tempo
+
+  alloy:
+    image: grafana/alloy:latest
+    container_name: alloy
+    restart: unless-stopped
+    command: ["run", "/etc/alloy/config.alloy", "--server.http.listen-addr=0.0.0.0:12345"]
+    ports:
+      - "12346:12345"
+      - "4319:4317"
+      - "4320:4318"
+    networks:
+      - grafana
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+      - tempo
+
   # Метрики хоста: файлы из monitoring/textfile (ofrunner.prom) отдаёт
   # textfile-коллектор; внешний Prometheus сканирует <ВМ>:9100.
   node-exporter:
@@ -108,6 +158,15 @@ services:
     command:
       - --collector.textfile.directory=/textfile
 
+networks:
+  grafana:
+    # Сеть внешнего стека Grafana/Prometheus/Nexus/Komodo. Имя задаётся
+    # provisioning-скриптом/хостом; по умолчанию — сеть этого compose-проекта.
+    external: true
+    name: ${GRAFANA_NETWORK:-memristor-fpga_default}
+
 volumes:
+  loki_data:
+  tempo_data:
   jenkins_home:
     external: true

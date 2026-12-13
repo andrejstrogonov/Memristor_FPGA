@@ -13,7 +13,7 @@ name: memristor-fpga-desktop
 
 services:
   openfpga:
-    image: ${NEXUS_HOST}/openfpga-rram:${ENGINE_TAG:-0.4.0-ubi10.2-of-d8714f067}
+    image: ${NEXUS_HOST}/${NEXUS_DOCKER_REPO:-openfpga}/openfpga-rram:${ENGINE_TAG:-0.4.0-ubi10.2-of-d8714f067}
     working_dir: /opt/openfpga
     volumes:
       - type: bind
@@ -30,7 +30,7 @@ services:
       - /textfile
 
   conductor:
-    image: ${NEXUS_HOST}/openfpga-rram:${ENGINE_TAG:-0.4.0-ubi10.2-of-d8714f067}
+    image: ${NEXUS_HOST}/${NEXUS_DOCKER_REPO:-openfpga}/openfpga-rram:${ENGINE_TAG:-0.4.0-ubi10.2-of-d8714f067}
     container_name: conductor
     restart: unless-stopped
     ports:

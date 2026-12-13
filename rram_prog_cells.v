@@ -10,7 +10,10 @@ module PROG_TE (
     input  wire blb,
     output wire out
 );
-    assign out = wl ? ~blb : in;
+    // wl here is the configuration bit of this RRAM path (see
+    // generate_verilog_rram_mux_module): programmed cells conduct, the rest
+    // are high-Z, so exactly one branch driver resolves the wired output.
+    assign out = wl ? in : 1'bz;
 endmodule
 
 module PROG_BE (
@@ -18,5 +21,5 @@ module PROG_BE (
     input  wire wl,
     input  wire blb
 );
-    assign out = wl ? ~blb : 1'bz;
+    assign out = 1'bz;
 endmodule

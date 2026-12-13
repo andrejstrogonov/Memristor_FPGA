@@ -7,7 +7,20 @@ Prometheus, Grafana, Jenkins, Nexus и Komodo уже подняты — этот
 |---|---|---|
 | Scrape-джобы Prometheus | `prometheus/prometheus.yml` | добавить в рабочий конфиг Prometheus |
 | Datasource + дашборд Grafana | `grafana/provisioning/`, `grafana/dashboards/memristor-fpga.json` | импорт: `bash tools/grafana_import.sh` |
+| Логи (Loki) | `loki/config.yml`, `alloy/config.alloy` | сервисы `loki`/`alloy` в `docker-compose.yml` |
+| Трейсы (Tempo/OTLP) | `tempo/config.yml`, `alloy/config.alloy` | сервисы `tempo`/`alloy` в `docker-compose.yml` |
+| Datasources Loki/Tempo | `grafana/provisioning/datasources/observability.yml` | provisioning Grafana или `bash tools/grafana_import.sh` |
 | textfile-коллектор метрик ofrunner | `textfile/` | монтируется в `node-exporter:/textfile` и `openfpga:/textfile` |
+
+## Логи и трейсы
+
+`alloy` читает stdout/stderr контейнеров через Docker socket и отправляет их
+в Loki (`http://loki:3100`). OTLP gRPC/HTTP (4317/4318) прокидывается в Tempo;
+порты Alloy на хосте — 4319/4320, UI — http://localhost:12346. Grafana
+подключается к `loki:3100` и `tempo:3200`; datasource-ы заводятся
+`observability.yml` (uid `loki`/`tempo`). Все три сервиса должны находиться в
+одной docker-сети с Grafana — её имя задаёт `GRAFANA_NETWORK`
+(по умолчанию `memristor-fpga_default`).
 
 ## Панели дашборда `Memristor_FPGA` (uid: `memristor-fpga`)
 

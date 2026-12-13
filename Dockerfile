@@ -67,9 +67,11 @@ COPY --from=ofsrc /opt/openfpga ./
 COPY patches/role1_run031.patch /tmp/rram_mux.patch
 COPY patches/role2_verilator_embed.patch /tmp/verilator_embed.patch
 COPY patches/role3_dump_rram_mux_memories.patch /tmp/dump_rram_mem.patch
+COPY patches/role4_fix_rram_prog_ports.patch /tmp/fix_rram_prog_ports.patch
 RUN patch -p1 --quiet < /tmp/rram_mux.patch \
     && patch -p1 --quiet < /tmp/verilator_embed.patch \
-    && patch -p1 --quiet < /tmp/dump_rram_mem.patch
+    && patch -p1 --quiet < /tmp/dump_rram_mem.patch \
+    && patch -p1 --quiet < /tmp/fix_rram_prog_ports.patch
 
 FROM patched-source AS compile
 RUN --mount=type=cache,target=/ccache,sharing=locked \

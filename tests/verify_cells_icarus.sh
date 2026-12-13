@@ -33,9 +33,16 @@ for bench in counterup16_1clk_posedge_sync_resetp fsm_seq_detector; do
       continue
     fi
 
+    # *_include_netlists.v (с `timescale) не компилируется вместе с
+    # autocheck TB, поэтому задаём timescale явно: иначе дробные задержки
+    # программирования округляются и configuration chain не успевает
+    # загрузить весь битстрим до $finish.
+    timescale="$work/timescale.v"
+    printf '`timescale 1ns / 1ps\n' >"$timescale"
+
     log="$work/$bench.iverilog.log"
     if ! ( cd "$d" && iverilog -g2012 -o "$work/$bench.vvp" \
-             SRC/fabric_netlists.v "$tb" "$netlist" \
+             "$timescale" SRC/fabric_netlists.v "$tb" "$netlist" \
              "$CELL_LIB/rram_prog_cells.v" ) >"$log" 2>&1; then
       echo "FAIL[$bench]: iverilog не скомпилировал тестбенч"
       tail -20 "$log"
@@ -43,8 +50,15 @@ for bench in counterup16_1clk_posedge_sync_resetp fsm_seq_detector; do
       continue
     fi
 
+    # Тестбенч читает fabric_bitstream.bit из cwd и пишет VCD, поэтому
+    # запускаем vvp в writable-копии, а не в смонтированном :ro run-latest.
+    simdir="$work/$bench.sim"
+    mkdir -p "$simdir"
+    if [ -f "$d/fabric_bitstream.bit" ]; then
+      cp "$d/fabric_bitstream.bit" "$simdir/"
+    fi
     log="$work/$bench.vvp.log"
-    ( cd "$d" && timeout 600 vvp "$work/$bench.vvp" ) >"$log" 2>&1
+    ( cd "$simdir" && timeout 600 vvp "$work/$bench.vvp" ) >"$log" 2>&1
     rc=$?
     if [ "$rc" -ne 0 ]; then
       echo "FAIL[$bench]: vvp завершился с кодом $rc"

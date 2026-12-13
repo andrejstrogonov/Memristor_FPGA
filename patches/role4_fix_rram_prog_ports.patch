@@ -1,0 +1,224 @@
+diff --git a/openfpga/src/fpga_verilog/verilog_mux.cpp b/openfpga/src/fpga_verilog/verilog_mux.cpp
+index c436bdc..c67ec43 100644
+--- a/openfpga/src/fpga_verilog/verilog_mux.cpp
++++ b/openfpga/src/fpga_verilog/verilog_mux.cpp
+@@ -27,6 +27,7 @@
+ #include "mux_utils.h"
+ #include "openfpga_digest.h"
+ #include "openfpga_naming.h"
++#include "openfpga_reserved_words.h"
+ #include "verilog_constants.h"
+ #include "verilog_module_writer.h"
+ #include "verilog_mux.h"
+@@ -280,31 +281,26 @@ static void generate_verilog_rram_mux_branch_body_structural(
+    *  WL--->|          |
+    *        +----------+
+    */
+-  ModuleId progTE_module_id = module_manager.add_module(progTE_module_name);
+-  /* If there is already such as module inside, we just ned to find the module
+-   * id */
+-  if (ModuleId::INVALID() == progTE_module_id) {
+-    progTE_module_id = module_manager.find_module(progTE_module_name);
+-    /* We should have a valid id! */
+-    VTR_ASSERT(ModuleId::INVALID() != progTE_module_id);
+-  }
+-  /* Add ports to the module */
+-  /* input port */
+   BasicPort progTE_in_port("A", 1);
+-  module_manager.add_port(progTE_module_id, progTE_in_port,
+-                          ModuleManager::MODULE_INPUT_PORT);
+-  /* WL port */
+   BasicPort progTE_wl_port("WL", 1);
+-  module_manager.add_port(progTE_module_id, progTE_wl_port,
+-                          ModuleManager::MODULE_INPUT_PORT);
+-  /* BLB port */
+   BasicPort progTE_blb_port("BLB", 1);
+-  module_manager.add_port(progTE_module_id, progTE_blb_port,
+-                          ModuleManager::MODULE_INPUT_PORT);
+-  /* output port */
+   BasicPort progTE_out_port("Z", 1);
+-  module_manager.add_port(progTE_module_id, progTE_out_port,
+-                          ModuleManager::MODULE_INPUT_PORT);
++  ModuleId progTE_module_id = module_manager.find_module(progTE_module_name);
++  if (ModuleId::INVALID() == progTE_module_id) {
++    progTE_module_id = module_manager.add_module(progTE_module_name);
++    VTR_ASSERT(ModuleId::INVALID() != progTE_module_id);
++    /* Add ports to the module exactly once. Re-adding them for every RRAM mux
++     * duplicates the interface (4 -> 8 -> 12 ...) and no longer matches the
++     * PROG_TE primitive in the cell library. */
++    module_manager.add_port(progTE_module_id, progTE_in_port,
++                            ModuleManager::MODULE_INPUT_PORT);
++    module_manager.add_port(progTE_module_id, progTE_wl_port,
++                            ModuleManager::MODULE_INPUT_PORT);
++    module_manager.add_port(progTE_module_id, progTE_blb_port,
++                            ModuleManager::MODULE_INPUT_PORT);
++    module_manager.add_port(progTE_module_id, progTE_out_port,
++                            ModuleManager::MODULE_OUTPUT_PORT);
++  }
+ 
+   /* LEFT part: Verilog code generation */
+   /* Iterate over the inputs */
+@@ -366,27 +362,21 @@ static void generate_verilog_rram_mux_branch_body_structural(
+    *  WL--->|          |
+    *        +----------+
+    */
+-  ModuleId progBE_module_id = module_manager.add_module(progBE_module_name);
+-  /* If there is already such as module inside, we just ned to find the module
+-   * id */
+-  if (ModuleId::INVALID() == progBE_module_id) {
+-    progBE_module_id = module_manager.find_module(progBE_module_name);
+-    /* We should have a valid id! */
+-    VTR_ASSERT(ModuleId::INVALID() != progBE_module_id);
+-  }
+-  /* Add ports to the module */
+-  /* inout port */
+   BasicPort progBE_inout_port("INOUT", 1);
+-  module_manager.add_port(progBE_module_id, progBE_inout_port,
+-                          ModuleManager::MODULE_INOUT_PORT);
+-  /* WL port */
+   BasicPort progBE_wl_port("WL", 1);
+-  module_manager.add_port(progBE_module_id, progBE_wl_port,
+-                          ModuleManager::MODULE_INPUT_PORT);
+-  /* BLB port */
+   BasicPort progBE_blb_port("BLB", 1);
+-  module_manager.add_port(progBE_module_id, progBE_blb_port,
+-                          ModuleManager::MODULE_INPUT_PORT);
++  ModuleId progBE_module_id = module_manager.find_module(progBE_module_name);
++  if (ModuleId::INVALID() == progBE_module_id) {
++    progBE_module_id = module_manager.add_module(progBE_module_name);
++    VTR_ASSERT(ModuleId::INVALID() != progBE_module_id);
++    /* Add ports to the module exactly once (see PROG_TE above). */
++    module_manager.add_port(progBE_module_id, progBE_inout_port,
++                            ModuleManager::MODULE_INOUT_PORT);
++    module_manager.add_port(progBE_module_id, progBE_wl_port,
++                            ModuleManager::MODULE_INPUT_PORT);
++    module_manager.add_port(progBE_module_id, progBE_blb_port,
++                            ModuleManager::MODULE_INPUT_PORT);
++  }
+ 
+   /* RIGHT part: Verilog code generation */
+   /* Iterate over the outputs */
+@@ -991,7 +981,10 @@ static void generate_verilog_rram_mux_module_multiplexing_structure(
+     fp,
+     std::string("---- BEGIN Internal wires of a RRAM-based MUX module -----"));
+   /* Print local wires which are the nodes in the mux graph */
+-  for (size_t level = 0; level < mux_graph.num_levels(); ++level) {
++  /* num_levels() excludes the output level, but branch/output buffers drive
++   * the wire at the last (output) level (e.g. mux_l1_in). Declare every node
++   * level, otherwise the generated Verilog uses an undeclared net. */
++  for (size_t level = 0; level < mux_graph.num_node_levels(); ++level) {
+     /* Print the internal wires located at this level */
+     BasicPort internal_wire_port(generate_mux_node_name(level, false),
+                                  mux_graph.num_nodes_at_level(level));
+@@ -1389,35 +1382,43 @@ static void generate_verilog_rram_mux_module(
+                             ModuleManager::MODULE_OUTPUT_PORT);
+   }
+ 
+-  /* BLB port */
+-  for (const auto& port : mux_blb_ports) {
+-    /* IMPORTANT: RRAM-based MUX has an additional BLB pin per level
+-     * So, the actual port width of BLB should be added by the number of levels
+-     * of the MUX graph
+-     */
+-    BasicPort blb_port(circuit_lib.port_prefix(port),
+-                       num_mems + mux_graph.num_levels());
+-    module_manager.add_port(module_id, blb_port,
+-                            ModuleManager::MODULE_INPUT_PORT);
+-  }
+-
+-  /* WL port */
+-  for (const auto& port : mux_wl_ports) {
+-    /* IMPORTANT: RRAM-based MUX has an additional WL pin per level
+-     * So, the actual port width of WL should be added by the number of levels
+-     * of the MUX graph
+-     */
+-    BasicPort wl_port(circuit_lib.port_prefix(port),
+-                      num_mems + mux_graph.num_levels());
+-    module_manager.add_port(module_id, wl_port,
+-                            ModuleManager::MODULE_INPUT_PORT);
+-  }
+   }
+ 
+   /* dump module definition + ports */
+   print_verilog_module_declaration(fp, module_manager, module_id,
+                                    default_net_type, little_endian);
+ 
++  /* Derive the programming BLB/WL lines from the configuration-memory bits.
++   * The memory module is wired to the sram/sram_inv ports by the fabric
++   * builder; without these local wires BLB/WL stay undriven and the RRAM mux
++   * resolves to X in four-state simulation. */
++  std::vector<CircuitPortId> mux_sram_ports =
++    find_circuit_regular_sram_ports(circuit_lib, circuit_model);
++  VTR_ASSERT(1 == mux_sram_ports.size());
++  std::string sram_name = circuit_lib.port_prefix(mux_sram_ports[0]);
++  std::string sram_inv_name =
++    std::string(circuit_lib.port_prefix(mux_sram_ports[0]) + INV_PORT_POSTFIX);
++  BasicPort blb_wire("blb", num_mems + mux_graph.num_levels());
++  BasicPort wl_wire("wl", num_mems + mux_graph.num_levels());
++  fp << "\t"
++     << generate_verilog_port(VERILOG_PORT_WIRE, blb_wire, true, little_endian)
++     << ";" << std::endl;
++  fp << "\t"
++     << generate_verilog_port(VERILOG_PORT_WIRE, wl_wire, true, little_endian)
++     << ";" << std::endl;
++  for (size_t i = 0; i < num_mems; ++i) {
++    /* mem_out/mem_outb are crossed in the memory module: sram_inv carries the
++     * true configuration bit. WL selects the programmed RRAM path. */
++    fp << "\tassign blb[" << i << "] = " << sram_name << "[" << i << "];"
++       << std::endl;
++    fp << "\tassign wl[" << i << "] = " << sram_inv_name << "[" << i
++       << "];" << std::endl;
++  }
++  for (size_t i = num_mems; i < num_mems + mux_graph.num_levels(); ++i) {
++    fp << "\tassign blb[" << i << "] = 1'b0;" << std::endl;
++    fp << "\tassign wl[" << i << "] = 1'b0;" << std::endl;
++  }
++
+   /* TODO: Print the internal logic in Verilog codes */
+   generate_verilog_rram_mux_module_multiplexing_structure(
+     module_manager, circuit_lib, fp, module_id, circuit_model, mux_graph,
+diff --git a/openfpga/src/fabric/build_mux_modules.cpp b/openfpga/src/fabric/build_mux_modules.cpp
+index 4ae60e6..06705e5 100644
+--- a/openfpga/src/fabric/build_mux_modules.cpp
++++ b/openfpga/src/fabric/build_mux_modules.cpp
+@@ -1712,27 +1712,20 @@ static void build_rram_mux_module(ModuleManager& module_manager,
+                             ModuleManager::MODULE_OUTPUT_PORT);
+   }
+ 
+-  /* BLB port */
+-  for (const auto& port : mux_blb_ports) {
+-    /* IMPORTANT: RRAM-based MUX has an additional BLB pin per level
+-     * So, the actual port width of BLB should be added by the number of levels
+-     * of the MUX graph
+-     */
+-    BasicPort blb_port(circuit_lib.port_prefix(port),
+-                       num_mems + mux_graph.num_levels());
+-    module_manager.add_port(module_id, blb_port,
++  /* Expose the regular SRAM/SRAMb ports so that the routing/grid builder can
++   * wire the configuration memory module outputs into this RRAM mux. The
++   * BLB/WL programming lines are derived from these bits inside the generated
++   * module (see generate_verilog_rram_mux_module). */
++  std::vector<CircuitPortId> mux_sram_ports =
++    find_circuit_regular_sram_ports(circuit_lib, circuit_model);
++  VTR_ASSERT(1 == mux_sram_ports.size());
++  for (const auto& port : mux_sram_ports) {
++    BasicPort mem_port(circuit_lib.port_prefix(port), num_mems);
++    module_manager.add_port(module_id, mem_port,
+                             ModuleManager::MODULE_INPUT_PORT);
+-  }
+-
+-  /* WL port */
+-  for (const auto& port : mux_wl_ports) {
+-    /* IMPORTANT: RRAM-based MUX has an additional WL pin per level
+-     * So, the actual port width of WL should be added by the number of levels
+-     * of the MUX graph
+-     */
+-    BasicPort wl_port(circuit_lib.port_prefix(port),
+-                      num_mems + mux_graph.num_levels());
+-    module_manager.add_port(module_id, wl_port,
++    BasicPort mem_inv_port(
++      std::string(circuit_lib.port_prefix(port) + INV_PORT_POSTFIX), num_mems);
++    module_manager.add_port(module_id, mem_inv_port,
+                             ModuleManager::MODULE_INPUT_PORT);
+   }
+ 

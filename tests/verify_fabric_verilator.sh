@@ -28,11 +28,19 @@ for bench in alu4 s38417; do
     fi
     tbname=$(basename "$tb" .v)
     top=${tbname%_formal_random_top_tb}
-    netlist="$d/${top}_output_verilog.v"
+    # Formal random TB instantiates <top>_top_formal_verification (wrapper over
+    # fpga_top), not the benchmark netlist; without this file elaboration fails
+    # with "Cannot find module <top>_top_formal_verification".
+    formal="$d/SRC/${top}_top_formal_verification.v"
+    if [ ! -f "$formal" ]; then
+      echo "FAIL[$bench]: нет ${top}_top_formal_verification.v в $d/SRC"
+      fail=1
+      continue
+    fi
 
     log="$work/$bench.lint.log"
     if ! ( cd "$d" && timeout 900 verilator --lint-only -Wno-fatal -I SRC \
-             SRC/fabric_netlists.v "$tb" "$netlist" "$CELL_LIB/rram_prog_cells.v" \
+             SRC/fabric_netlists.v "$tb" "$formal" "$CELL_LIB/rram_prog_cells.v" \
              --top-module "$tbname" ) >"$log" 2>&1; then
       echo "FAIL[$bench]: verilator --lint-only"
       tail -20 "$log"
@@ -43,7 +51,7 @@ for bench in alu4 s38417; do
 
     log="$work/$bench.cc.log"
     if ! ( cd "$d" && timeout 1800 verilator --cc --timing -O0 -Wno-fatal -I SRC \
-             SRC/fabric_netlists.v "$tb" "$netlist" "$CELL_LIB/rram_prog_cells.v" \
+             SRC/fabric_netlists.v "$tb" "$formal" "$CELL_LIB/rram_prog_cells.v" \
              --top-module "$tbname" --Mdir "$work/$bench.obj" ) >"$log" 2>&1; then
       echo "FAIL[$bench]: verilator --cc (elaboration)"
       tail -20 "$log"
@@ -55,7 +63,7 @@ for bench in alu4 s38417; do
     if [ "${VERILATOR_RUN:-0}" = "1" ]; then
       log="$work/$bench.bin.log"
       if ! ( cd "$d" && timeout 3600 verilator --binary --timing -O0 -Wno-fatal -I SRC \
-               SRC/fabric_netlists.v "$tb" "$netlist" "$CELL_LIB/rram_prog_cells.v" \
+               SRC/fabric_netlists.v "$tb" "$formal" "$CELL_LIB/rram_prog_cells.v" \
                --top-module "$tbname" -o "$work/$bench.bin" ) >"$log" 2>&1; then
         echo "FAIL[$bench]: verilator --binary"
         tail -20 "$log"
