@@ -1,18 +1,20 @@
 # syntax=docker/dockerfile:1.7
-# Red Hat Universal Base Image 10 Minimal; GCC 14 satisfies OpenFPGA's compiler requirement.
-ARG UBI_IMAGE=registry.access.redhat.com/ubi10/ubi-minimal:10.2
+# AlmaLinux 10 Minimal (el10, glibc 2.39): UBI 10.2 вычистил из appstream часть
+# devel-пакетов (flex, ccache), которые нужны сборке OpenFPGA. Alma даёт полный
+# el10 AppStream/CRB, а EPEL — iverilog и ccache.
+ARG BASE_IMAGE=almalinux:10-minimal
 
 # Independent build dependency branch.
-# ccache живёт в EPEL (в UBI 10.2 appstream его больше нет).
-FROM ${UBI_IMAGE} AS build-deps
-RUN microdnf install -y --setopt=install_weak_deps=0 \
-      gcc gcc-c++ make cmake ninja-build patch git perl pkgconf-pkg-config \
+# CRB включён (gtest-devel, eigen3-devel и др.); ccache — из EPEL.
+FROM ${BASE_IMAGE} AS build-deps
+RUN sed -i '0,/^enabled=0/s/^enabled=0/enabled=1/' /etc/yum.repos.d/almalinux-crb.repo \
+    && rpm -Uvh https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm \
+    && microdnf install -y --setopt=install_weak_deps=0 \
+      gcc gcc-c++ make cmake ninja-build ccache patch git perl pkgconf-pkg-config \
       autoconf automake tcl-devel tk-devel flex bison gawk wget curl ca-certificates \
       swig gtest-devel boost-devel libevent-devel json-c-devel \
       readline-devel tbb-devel libffi-devel zlib-devel eigen3-devel libxml2-devel \
       python3 python3-pip \
-    && rpm -Uvh https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm \
-    && microdnf install -y --setopt=install_weak_deps=0 ccache \
     && microdnf clean all
 ENV CCACHE_DIR=/ccache CCACHE_MAXSIZE=5G CCACHE_COMPILERCHECK=content
 
@@ -28,7 +30,7 @@ RUN git clone --depth 1 --branch "v${CAPNPROTO_VERSION}" \
     && cmake --install /tmp/capnproto-build
 
 # Source checkout runs independently of compiler setup.
-FROM ${UBI_IMAGE} AS ofsrc
+FROM ${BASE_IMAGE} AS ofsrc
 ARG OF_REPO=https://github.com/lnis-uofu/OpenFPGA.git
 ARG OF_REF=d8714f067
 RUN microdnf install -y --setopt=install_weak_deps=0 git ca-certificates \
@@ -48,12 +50,11 @@ COPY runner/ ./
 RUN cargo build --release
 
 # Independent minimal glibc runtime branch.
-# iverilog живёт в EPEL (в репозиториях UBI его нет).
-FROM ${UBI_IMAGE} AS runtime-base
-RUN microdnf install -y --setopt=install_weak_deps=0 \
-      bash ca-certificates git perl python3 python3-pip tcl tk tbb \
-    && rpm -Uvh https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm \
-    && microdnf install -y --setopt=install_weak_deps=0 iverilog \
+# iverilog — из EPEL (в el10-дистрибутивах его нет).
+FROM ${BASE_IMAGE} AS runtime-base
+RUN rpm -Uvh https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm \
+    && microdnf install -y --setopt=install_weak_deps=0 \
+      bash ca-certificates git perl python3 python3-pip tcl tk tbb iverilog \
     && microdnf clean all
 WORKDIR /opt/openfpga
 

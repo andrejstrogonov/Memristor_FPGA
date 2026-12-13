@@ -115,8 +115,8 @@ pwsh -File tools/jenkins.ps1 -Action status   # стадии через wfapi/de
 ### Docker Compose (локально)
 
 Независимые Docker stages `build-deps`, `ofsrc` и `runtime-base` могут
-собираться BuildKit параллельно. Все stages используют Red Hat UBI 10 Minimal
-с glibc. Затем отдельные stages накладывают RRAM-патч, собирают OpenFPGA и
+собираться BuildKit параллельно. Все stages используют AlmaLinux 10 Minimal
+с glibc 2.39 (EPEL — ccache/iverilog; UBI 10.2 убрал часть devel-пакетов). Затем отдельные stages накладывают RRAM-патч, собирают OpenFPGA и
 переносят в runtime используемые исполняемыми файлами системные библиотеки.
 
 ```bash

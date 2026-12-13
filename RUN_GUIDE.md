@@ -206,7 +206,8 @@ Job'ы идут параллельно, при неизменных входах
 
 Независимые Docker stages `build-deps`, `ofsrc`, `runner-build` и
 `runtime-base` могут собираться BuildKit параллельно. Все остальные stages
-используют Red Hat UBI 10 Minimal с glibc. Затем отдельные stages
+используют AlmaLinux 10 Minimal с glibc 2.39 (UBI 10.2 убрал из appstream
+пакеты flex/ccache; EPEL даёт ccache и iverilog). Затем отдельные stages
 накладывают RRAM-патч, собирают OpenFPGA и переносят в runtime используемые
 исполняемыми файлами системные библиотеки.
 
