@@ -50,11 +50,14 @@ COPY runner/ ./
 RUN cargo build --release
 
 # Independent minimal glibc runtime branch.
-# iverilog — из EPEL (в el10-дистрибутивах его нет).
+# Симулятор: Verilator из EPEL. OpenFPGA-пайплайн (yosys_vpr + shell) цел:
+# --embed_bitstream в шаблоне остаётся iverilog-диалектом (это лишь стиль
+# генерируемого Verilog), а сгенерированные фабричные нетлисты/тестбенчи —
+# обычный Verilog, который компилирует Verilator.
 FROM ${BASE_IMAGE} AS runtime-base
 RUN rpm -Uvh https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm \
     && microdnf install -y --setopt=install_weak_deps=0 \
-      bash ca-certificates git perl python3 python3-pip tcl tk tbb iverilog \
+      bash ca-certificates git perl python3 python3-pip tcl tk tbb verilator \
     && microdnf clean all
 WORKDIR /opt/openfpga
 
