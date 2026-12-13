@@ -3,13 +3,16 @@
 ARG UBI_IMAGE=registry.access.redhat.com/ubi10/ubi-minimal:10.2
 
 # Independent build dependency branch.
+# ccache живёт в EPEL (в UBI 10.2 appstream его больше нет).
 FROM ${UBI_IMAGE} AS build-deps
 RUN microdnf install -y --setopt=install_weak_deps=0 \
-      gcc gcc-c++ make cmake ninja-build ccache patch git perl pkgconf-pkg-config \
+      gcc gcc-c++ make cmake ninja-build patch git perl pkgconf-pkg-config \
       autoconf automake tcl-devel tk-devel flex bison gawk wget curl ca-certificates \
       swig gtest-devel boost-devel libevent-devel json-c-devel \
       readline-devel tbb-devel libffi-devel zlib-devel eigen3-devel libxml2-devel \
       python3 python3-pip \
+    && rpm -Uvh https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm \
+    && microdnf install -y --setopt=install_weak_deps=0 ccache \
     && microdnf clean all
 ENV CCACHE_DIR=/ccache CCACHE_MAXSIZE=5G CCACHE_COMPILERCHECK=content
 
@@ -45,9 +48,12 @@ COPY runner/ ./
 RUN cargo build --release
 
 # Independent minimal glibc runtime branch.
+# iverilog живёт в EPEL (в репозиториях UBI его нет).
 FROM ${UBI_IMAGE} AS runtime-base
 RUN microdnf install -y --setopt=install_weak_deps=0 \
-      bash ca-certificates git perl python3 python3-pip tcl tk tbb iverilog \
+      bash ca-certificates git perl python3 python3-pip tcl tk tbb \
+    && rpm -Uvh https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm \
+    && microdnf install -y --setopt=install_weak_deps=0 iverilog \
     && microdnf clean all
 WORKDIR /opt/openfpga
 
