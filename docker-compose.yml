@@ -97,12 +97,15 @@ services:
     image: prom/node-exporter:v1.8.2
     container_name: node-exporter
     restart: unless-stopped
-    pid: host
+    ports:
+      # Prometheus крутится вне этой сети и сканирует host.docker.internal:9100
+      - "9100:9100"
     volumes:
-      - /:/host:ro,rslave
+      # textfile-коллектор: ofrunner.prom из прогонов
+      # (pid: host и /:/host опущены — не работают в Docker Desktop/WSL2;
+      #  для метрик хоста на ВМ Ubuntu верните их по RUN_GUIDE §4.4)
       - ./monitoring/textfile:/textfile:ro
     command:
-      - --path.rootfs=/host
       - --collector.textfile.directory=/textfile
 
 volumes:

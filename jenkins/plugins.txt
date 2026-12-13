@@ -1,4 +1,4 @@
 git:5.7.0
 workflow-aggregator:608.v67378e9d3db_1
 pipeline-stage-view:2.41
-prometheus:2.19.1
+prometheus

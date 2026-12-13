@@ -166,15 +166,18 @@ pipeline {
                             docker logout "$NEXUS_HOST"
                             echo "++ Nexus: $NEXUS_HOST/$IMAGE:$IMAGE_TAG"
                         '''
-                        // Komodo: docker push с префиксом docker-репозитория
+                        // Komodo: docker push с префиксом docker-репозитория.
+                        // Не фатально: поднятый Komodo (moghtech) не является
+                        // docker-registry — каноничное хранилище образов Nexus.
                         sh '''
-                            printf '%s\n' "$KOMODO_PASS" | docker login "$KOMODO_HOST" -u "$KOMODO_USER" --password-stdin
-                            docker tag $IMAGE:$IMAGE_TAG $KOMODO_HOST/$KOMODO_DOCKER_REPO/$IMAGE:$IMAGE_TAG
-                            docker push $KOMODO_HOST/$KOMODO_DOCKER_REPO/$IMAGE:$IMAGE_TAG
-                            docker logout "$KOMODO_HOST"
-                            echo "++ Komodo: $KOMODO_HOST/$KOMODO_DOCKER_REPO/$IMAGE:$IMAGE_TAG"
+                            printf '%s\n' "$KOMODO_PASS" | docker login "$KOMODO_HOST" -u "$KOMODO_USER" --password-stdin \
+                              && docker tag $IMAGE:$IMAGE_TAG $KOMODO_HOST/$KOMODO_DOCKER_REPO/$IMAGE:$IMAGE_TAG \
+                              && docker push $KOMODO_HOST/$KOMODO_DOCKER_REPO/$IMAGE:$IMAGE_TAG \
+                              && docker logout "$KOMODO_HOST" \
+                              && echo "++ Komodo: $KOMODO_HOST/$KOMODO_DOCKER_REPO/$IMAGE:$IMAGE_TAG" \
+                              || echo "WARN: Komodo docker push не удался — образ остался в Nexus"
                         '''
-                        // Артефакты flow: Nexus raw + Komodo generic
+                        // Артефакты flow: Nexus raw + Komodo generic (Komodo — не фатально)
                         if (params.RUN_FLOW && fileExists('run-latest')) {
                             sh '''
                                 tar czf run-latest.tgz run-latest
@@ -183,7 +186,8 @@ pipeline {
                                   "$NEXUS_URL/repository/$NEXUS_RAW_REPO/$BUILD_NUMBER/run-latest.tgz"
                                 curl -fsS -u "$KOMODO_USER:$KOMODO_PASS" \
                                   --upload-file run-latest.tgz \
-                                  "$KOMODO_URL/$KOMODO_RAW_REPO/$BUILD_NUMBER/run-latest.tgz"
+                                  "$KOMODO_URL/$KOMODO_RAW_REPO/$BUILD_NUMBER/run-latest.tgz" \
+                                  || echo "WARN: Komodo upload не удался — артефакты в Nexus"
                             '''
                             archiveArtifacts artifacts: 'run-latest.tgz', allowEmptyArchive: true
                         }
@@ -200,7 +204,8 @@ pipeline {
                               "$NEXUS_URL/repository/$NEXUS_RAW_REPO/$BUILD_NUMBER/memristor-fpga-dist.tgz"
                             curl -fsS -u "$KOMODO_USER:$KOMODO_PASS" \
                               --upload-file memristor-fpga-dist.tgz \
-                              "$KOMODO_URL/$KOMODO_RAW_REPO/$BUILD_NUMBER/memristor-fpga-dist.tgz"
+                              "$KOMODO_URL/$KOMODO_RAW_REPO/$BUILD_NUMBER/memristor-fpga-dist.tgz" \
+                              || echo "WARN: Komodo upload не удался — дистрибутив в Nexus"
                         '''
                         archiveArtifacts artifacts: 'memristor-fpga-dist.tgz', allowEmptyArchive: true
                     }
