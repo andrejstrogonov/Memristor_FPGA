@@ -1,0 +1,21 @@
+# HELP ofrunner_jobs_total Runner jobs finished so far in the current task run.
+# TYPE ofrunner_jobs_total gauge
+ofrunner_jobs_total 1
+# HELP ofrunner_jobs_failed_total Failed runner jobs in the current task run.
+# TYPE ofrunner_jobs_failed_total gauge
+ofrunner_jobs_failed_total 1
+# HELP ofrunner_jobs_cached_total Runner jobs served from cache without a full flow run.
+# TYPE ofrunner_jobs_cached_total gauge
+ofrunner_jobs_cached_total 0
+# HELP ofrunner_jobs_pending Runner jobs not finished yet.
+# TYPE ofrunner_jobs_pending gauge
+ofrunner_jobs_pending 3
+# HELP ofrunner_jobs_running Runner jobs currently executing.
+# TYPE ofrunner_jobs_running gauge
+ofrunner_jobs_running 3
+# HELP ofrunner_job_duration_seconds Wall time of each runner job.
+# TYPE ofrunner_job_duration_seconds gauge
+ofrunner_job_duration_seconds{name="03_fsm_seq_detector_DEFAULT",cached="0"} 2
+# HELP ofrunner_task_duration_seconds Wall time of the whole task so far.
+# TYPE ofrunner_task_duration_seconds gauge
+ofrunner_task_duration_seconds{task="openfpga_flow/tasks/memristor_fir"} 2

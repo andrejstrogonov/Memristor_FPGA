@@ -65,7 +65,7 @@
         },
         {
           "id": 6,
-          "title": "Диск (/rootfs, загрузка)",
+          "title": "Диск (F: с проектом, загрузка)",
           "type": "timeseries",
           "gridPos": { "h": 6, "w": 8, "x": 16, "y": 2 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
@@ -73,8 +73,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "1 - node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"}",
-              "legendFormat": "rootfs"
+              "expr": "1 - node_filesystem_avail_bytes{mountpoint=\"/textfile\"} / node_filesystem_size_bytes{mountpoint=\"/textfile\"}",
+              "legendFormat": "F:"
             }
           ]
         }
@@ -249,7 +249,8 @@
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "short", "mappings": [] }, "overrides": [] },
           "targets": [
-            { "refId": "A", "expr": "jenkins_mode_executors", "legendFormat": "{{label}} ({{path}})" }
+            { "refId": "A", "expr": "default_jenkins_executors_online", "legendFormat": "online" },
+            { "refId": "B", "expr": "default_jenkins_executors_busy", "legendFormat": "busy" }
           ]
         }
       ]
@@ -351,7 +352,7 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "sum ofrunner_jobs_cached_total / clamp_min(sum ofrunner_jobs_total, 1) * 100",
+              "expr": "sum(ofrunner_jobs_cached_total) / clamp_min(sum(ofrunner_jobs_total), 1) * 100",
               "legendFormat": "% из кэша"
             }
           ]
