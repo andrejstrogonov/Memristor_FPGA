@@ -50,14 +50,14 @@ COPY runner/ ./
 RUN cargo build --release
 
 # Independent minimal glibc runtime branch.
-# Симулятор: Verilator из EPEL. OpenFPGA-пайплайн (yosys_vpr + shell) цел:
-# --embed_bitstream в шаблоне остаётся iverilog-диалектом (это лишь стиль
-# генерируемого Verilog), а сгенерированные фабричные нетлисты/тестбенчи —
-# обычный Verilog, который компилирует Verilator.
+# Двухэтапная верификация требует ОБА симулятора:
+#  - iverilog (Icarus): малые сетки, строгие X/Z-проверки (4-state логика);
+#  - verilator 5: крупные сетки, высокая скорость, длинные последовательности.
+# Оба — из EPEL.
 FROM ${BASE_IMAGE} AS runtime-base
 RUN rpm -Uvh https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm \
     && microdnf install -y --setopt=install_weak_deps=0 \
-      bash ca-certificates git perl python3 python3-pip tcl tk tbb verilator \
+      bash ca-certificates git perl python3 python3-pip tcl tk tbb iverilog verilator \
     && microdnf clean all
 WORKDIR /opt/openfpga
 
@@ -65,7 +65,9 @@ FROM capnproto AS patched-source
 WORKDIR /opt/openfpga
 COPY --from=ofsrc /opt/openfpga ./
 COPY patches/role1_run031.patch /tmp/rram_mux.patch
-RUN patch -p1 --quiet < /tmp/rram_mux.patch
+COPY patches/role2_verilator_embed.patch /tmp/verilator_embed.patch
+RUN patch -p1 --quiet < /tmp/rram_mux.patch \
+    && patch -p1 --quiet < /tmp/verilator_embed.patch
 
 FROM patched-source AS compile
 RUN --mount=type=cache,target=/ccache,sharing=locked \

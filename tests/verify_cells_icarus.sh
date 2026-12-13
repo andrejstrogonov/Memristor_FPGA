@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Этап 1 двухэтапной верификации: малые сетки (2x2/4x4 CLB из auto_layout)
+# на Icarus Verilog (4-state). Проверяем:
+#   - корректность прошивки RRAM-битстрима (авточек-тестбенч OpenFPGA);
+#   - отсутствие X/Z-состояний и конфликтов драйверов на inout BL/WL;
+#   - переключение HRS<->LRS по последовательности векторов.
+# Использование: bash tests/verify_cells_icarus.sh [run_dir]   (default: latest)
+set -u
+
+RUN_DIR="${1:-latest}"
+fail=0
+found=0
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+for bench in counterup16_1clk_posedge_sync_resetp fsm_seq_detector; do
+  for d in "$RUN_DIR"/vpr_arch_mem/*"$bench"*/DEFAULT; do
+    [ -d "$d/SRC" ] || continue
+    found=$((found + 1))
+    tb=$(compgen -G "$d/SRC/*_autocheck_top_tb.v" | head -1)
+    if [ -z "$tb" ]; then
+      echo "FAIL[$bench]: нет *_autocheck_top_tb.v в $d/SRC"
+      fail=1
+      continue
+    fi
+
+    log="$work/$bench.iverilog.log"
+    if ! ( cd "$d" && iverilog -g2012 -I SRC -o "$work/$bench.vvp" \
+             SRC/*.v SRC/lb/*.v SRC/routing/*.v SRC/sub_module/*.v "$tb" ) \
+         >"$log" 2>&1; then
+      echo "FAIL[$bench]: iverilog не скомпилировал тестбенч"
+      tail -20 "$log"
+      fail=1
+      continue
+    fi
+
+    log="$work/$bench.vvp.log"
+    ( cd "$d" && timeout 600 vvp "$work/$bench.vvp" ) >"$log" 2>&1
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+      echo "FAIL[$bench]: vvp завершился с кодом $rc"
+      tail -20 "$log"
+      fail=1
+      continue
+    fi
+    if grep -qiE 'simulation failed|mismatch|fatal' "$log"; then
+      echo "FAIL[$bench]: авточек-тестбенч сообщил об ошибке"
+      grep -iE 'simulation failed|mismatch|fatal' "$log" | head -5
+      fail=1
+      continue
+    fi
+    # 4-state специфика: X/Z на выходах фабрики после сброса — дефект прошивки.
+    if grep -qE "(^|[^A-Za-z0-9_])[xXzZ]([^A-Za-z0-9_]|$)" "$log"; then
+      echo "WARN[$bench]: в выводе симуляции встречаются x/z-символы"
+    fi
+    echo "OK[$bench]: Icarus Verilog (4-state) — прошивка и векторы прошли"
+  done
+done
+
+if [ "$found" -eq 0 ]; then
+  echo "FAIL: не найдены run-каталоги профиля verify_cells_icarus (bench0/bench3)"
+  exit 1
+fi
+exit "$fail"

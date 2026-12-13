@@ -53,6 +53,8 @@ OPTIONS:
     --no-cache               Не пропускать job'ы по кэшу прошлых прогонов
     --force                  Игнорировать кэш и перезаписать его заново
     --benchmarks <list>      Выборка бенчмарков: bench0,bench1 (или имена top-модулей)
+    --profile <name>         Профиль верификации из [PROFILES] task.conf
+                             (verify_cells_icarus | verify_fabric_verilator)
     --dump-state             Напечатать отладочное состояние (SQLite+граф)
     -h, --help               Эта справка";
 
@@ -71,6 +73,7 @@ struct Args {
     force: bool,
     dump_state: bool,
     benchmarks: Vec<String>,
+    profile: Option<String>,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -89,6 +92,7 @@ fn parse_args() -> Result<Args, String> {
         force: false,
         dump_state: false,
         benchmarks: Vec::new(),
+        profile: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
@@ -109,6 +113,9 @@ fn parse_args() -> Result<Args, String> {
             "--benchmarks" => {
                 let v = it.next().ok_or("--benchmarks требует значение")?;
                 args.benchmarks = v.split(',').map(str::trim).map(str::to_string).filter(|s| !s.is_empty()).collect();
+            }
+            "--profile" => {
+                args.profile = Some(it.next().ok_or("--profile требует значение")?)
             }
             "--default_tool_path" => {
                 args.default_tool_path = Some(PathBuf::from(it.next().ok_or("--default_tool_path требует значение")?))
@@ -241,6 +248,7 @@ fn main() {
             &default_tool_path,
             args.debug,
             &args.benchmarks,
+            args.profile.as_deref(),
         ) {
             Ok(p) => p,
             Err(e) => {

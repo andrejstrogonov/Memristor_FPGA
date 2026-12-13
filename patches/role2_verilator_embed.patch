@@ -1,0 +1,13 @@
+diff --git a/openfpga/src/fpga_verilog/verilog_testbench_options.cpp b/openfpga/src/fpga_verilog/verilog_testbench_options.cpp
+--- a/openfpga/src/fpga_verilog/verilog_testbench_options.cpp
++++ b/openfpga/src/fpga_verilog/verilog_testbench_options.cpp
+@@ -270,6 +270,10 @@ void VerilogTestbenchOption::set_embedded_bitstream_hdl_type(
+                            [EMBEDDED_BITSTREAM_HDL_MODELSIM])) {
+     embedded_bitstream_hdl_type_ = EMBEDDED_BITSTREAM_HDL_MODELSIM;
++  } else if (embedded_bitstream_hdl_type == std::string("verilator")) {
++    /* Verilator consumes the iverilog dialect of the embedded bitstream.
++     * Alias keeps --embed_bitstream verilator valid (no warning, same output). */
++    embedded_bitstream_hdl_type_ = EMBEDDED_BITSTREAM_HDL_IVERILOG;
+   } else {
+     VTR_LOG_WARN(
+       "Invalid embedded bitstream type: '%s'! Expect ['%s'|'%s'|'%s']\n",

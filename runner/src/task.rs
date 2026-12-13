@@ -263,6 +263,7 @@ pub fn generate_jobs(
     default_tool_path: &Path,
     debug: bool,
     bench_filter: &[String],
+    profile: Option<&str>,
 ) -> Result<TaskPlan, String> {
     let raw = std::fs::read_to_string(conf_file)
         .map_err(|e| format!("Missing configuration file {conf_file:?}: {e}"))?;
@@ -315,6 +316,28 @@ pub fn generate_jobs(
     let mut benchmarks: Vec<Bench> = Vec::new();
     let bench_section: Vec<(String, Option<String>)> =
         crate::ini::interpolated_section(&ini, "BENCHMARKS");
+
+    // Профиль верификации: [PROFILES] <name> = bench0,bench3
+    // (например, verify_cells_icarus — малые сетки, verify_fabric_verilator — крупные).
+    let mut profile_filter: Vec<String> = bench_filter.to_vec();
+    let mut profile_template: Option<String> = None;
+    if let Some(p) = profile {
+        let profiles = crate::ini::interpolated_section(&ini, "PROFILES");
+        let list = lookup(&profiles, p)
+            .filter(|v| !v.trim().is_empty())
+            .ok_or_else(|| format!("профиль '{p}' не найден в [PROFILES]"))?;
+        profile_filter = list
+            .split(',')
+            .map(str::trim)
+            .map(str::to_string)
+            .filter(|s| !s.is_empty())
+            .collect();
+        let shell_section = crate::ini::interpolated_section(&ini, "OpenFPGA_SHELL");
+        profile_template =
+            lookup(&shell_section, &format!("openfpga_shell_template_{p}"));
+    }
+    let bench_filter: &[String] = &profile_filter;
+
     for (bench_name, bench_value) in &bench_section {
         // --benchmarks bench0,bench2 | counterup16 | all
         if !bench_filter.is_empty() {
@@ -429,8 +452,15 @@ pub fn generate_jobs(
 
     let run_engine_openfpga_shell =
         lookup(&general, "run_engine").as_deref() == Some("openfpga_shell");
-    let shell_opts: Vec<(String, Option<String>)> =
+    let mut shell_opts: Vec<(String, Option<String>)> =
         crate::ini::interpolated_section(&ini, "OpenFPGA_SHELL");
+    if let Some(t) = profile_template {
+        for (k, v) in shell_opts.iter_mut() {
+            if k == "openfpga_shell_template" {
+                *v = Some(t.clone());
+            }
+        }
+    }
     let fpga_flow = lookup(&general, "fpga_flow").unwrap_or_default();
     let power_analysis = ini.get_bool("GENERAL", "power_analysis");
     let spice_output = ini.get_bool("GENERAL", "spice_output");
