@@ -9,6 +9,7 @@
 set -u
 
 RUN_DIR="${1:-latest}"
+CELL_LIB="${CELL_LIB:-/opt/openfpga/openfpga_flow/openfpga_cell_library/verilog}"
 fail=0
 found=0
 work=$(mktemp -d)
@@ -18,17 +19,21 @@ for bench in alu4 s38417; do
   for d in "$RUN_DIR"/vpr_arch_mem/*"$bench"*/DEFAULT; do
     [ -d "$d/SRC" ] || continue
     found=$((found + 1))
-    tb=$(compgen -G "$d/SRC/*_autocheck_top_tb.v" | head -1)
+    # Preconfigured (formal random) TB: без $deposit, совместим с Verilator.
+    tb=$(compgen -G "$d/SRC/*_formal_random_top_tb.v" | head -1)
     if [ -z "$tb" ]; then
-      echo "FAIL[$bench]: нет *_autocheck_top_tb.v в $d/SRC"
+      echo "FAIL[$bench]: нет *_formal_random_top_tb.v в $d/SRC"
       fail=1
       continue
     fi
     tbname=$(basename "$tb" .v)
+    top=${tbname%_formal_random_top_tb}
+    netlist="$d/${top}_output_verilog.v"
 
     log="$work/$bench.lint.log"
     if ! ( cd "$d" && timeout 900 verilator --lint-only -Wno-fatal -I SRC \
-             SRC/fabric_netlists.v "$tb" --top-module "$tbname" ) >"$log" 2>&1; then
+             SRC/fabric_netlists.v "$tb" "$netlist" "$CELL_LIB/rram_prog_cells.v" \
+             --top-module "$tbname" ) >"$log" 2>&1; then
       echo "FAIL[$bench]: verilator --lint-only"
       tail -20 "$log"
       fail=1
@@ -38,8 +43,8 @@ for bench in alu4 s38417; do
 
     log="$work/$bench.cc.log"
     if ! ( cd "$d" && timeout 1800 verilator --cc --timing -O0 -Wno-fatal -I SRC \
-             SRC/fabric_netlists.v "$tb" --top-module "$tbname" \
-             --Mdir "$work/$bench.obj" ) >"$log" 2>&1; then
+             SRC/fabric_netlists.v "$tb" "$netlist" "$CELL_LIB/rram_prog_cells.v" \
+             --top-module "$tbname" --Mdir "$work/$bench.obj" ) >"$log" 2>&1; then
       echo "FAIL[$bench]: verilator --cc (elaboration)"
       tail -20 "$log"
       fail=1
@@ -50,8 +55,8 @@ for bench in alu4 s38417; do
     if [ "${VERILATOR_RUN:-0}" = "1" ]; then
       log="$work/$bench.bin.log"
       if ! ( cd "$d" && timeout 3600 verilator --binary --timing -O0 -Wno-fatal -I SRC \
-               SRC/fabric_netlists.v "$tb" --top-module "$tbname" \
-               -o "$work/$bench.bin" ) >"$log" 2>&1; then
+               SRC/fabric_netlists.v "$tb" "$netlist" "$CELL_LIB/rram_prog_cells.v" \
+               --top-module "$tbname" -o "$work/$bench.bin" ) >"$log" 2>&1; then
         echo "FAIL[$bench]: verilator --binary"
         tail -20 "$log"
         fail=1

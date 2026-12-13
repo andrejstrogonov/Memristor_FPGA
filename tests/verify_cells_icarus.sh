@@ -8,6 +8,7 @@
 set -u
 
 RUN_DIR="${1:-latest}"
+CELL_LIB="${CELL_LIB:-/opt/openfpga/openfpga_flow/openfpga_cell_library/verilog}"
 fail=0
 found=0
 work=$(mktemp -d)
@@ -23,11 +24,19 @@ for bench in counterup16_1clk_posedge_sync_resetp fsm_seq_detector; do
       fail=1
       continue
     fi
+    tbname=$(basename "$tb" .v)
+    top=${tbname%_autocheck_top_tb}
+    netlist="$d/${top}_output_verilog.v"
+    if [ ! -f "$netlist" ]; then
+      echo "FAIL[$bench]: нет ${top}_output_verilog.v в $d"
+      fail=1
+      continue
+    fi
 
     log="$work/$bench.iverilog.log"
-    if ! ( cd "$d" && iverilog -g2012 -I SRC -o "$work/$bench.vvp" \
-             SRC/*.v SRC/lb/*.v SRC/routing/*.v SRC/sub_module/*.v "$tb" ) \
-         >"$log" 2>&1; then
+    if ! ( cd "$d" && iverilog -g2012 -o "$work/$bench.vvp" \
+             SRC/fabric_netlists.v "$tb" "$netlist" \
+             "$CELL_LIB/rram_prog_cells.v" ) >"$log" 2>&1; then
       echo "FAIL[$bench]: iverilog не скомпилировал тестбенч"
       tail -20 "$log"
       fail=1

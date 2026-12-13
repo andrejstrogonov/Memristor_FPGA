@@ -1,0 +1,26 @@
+diff --git a/openfpga/src/fpga_verilog/verilog_memory.cpp b/openfpga/src/fpga_verilog/verilog_memory.cpp
+--- a/openfpga/src/fpga_verilog/verilog_memory.cpp
++++ b/openfpga/src/fpga_verilog/verilog_memory.cpp
+@@ -52,7 +52,8 @@ static void print_verilog_mux_memory_module(
+    * Multiplexers built with different technology is in different organization
+    */
+   switch (circuit_lib.design_tech_type(mux_model)) {
+-    case CIRCUIT_MODEL_DESIGN_CMOS: {
++    case CIRCUIT_MODEL_DESIGN_CMOS:
++    case CIRCUIT_MODEL_DESIGN_RRAM: {
+       /* Generate module name */
+       std::string module_name = generate_mux_subckt_name(
+         circuit_lib, mux_model,
+@@ -92,12 +93,6 @@ static void print_verilog_mux_memory_module(
+ 
+       break;
+     }
+-    case CIRCUIT_MODEL_DESIGN_RRAM:
+-      /* We do not need a memory submodule for RRAM MUX,
+-       * RRAM are embedded in the datapath
+-       * TODO: generate local encoders for RRAM-based multiplexers here!!!
+-       */
+-      break;
+     default:
+       VTR_LOGF_ERROR(__FILE__, __LINE__,
+                      "Invalid design technology of multiplexer '%s'\n",

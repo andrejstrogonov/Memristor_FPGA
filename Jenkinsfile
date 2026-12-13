@@ -29,6 +29,8 @@ pipeline {
                description: 'Бенчмарки для flow: all | bench0,bench2 | имена top-модулей')
         choice(name: 'PROFILE', choices: ['all', 'verify_cells_icarus', 'verify_fabric_verilator'],
                description: 'Профиль из [PROFILES] task.conf: all — все бенчмарки; cells — малые сетки (Icarus); fabric — крупные (Verilator)')
+        booleanParam(name: 'VERILATOR_RUN', defaultValue: false,
+                     description: 'Этап 2: дополнительно собрать Verilator-бинарь и прогнать длинную последовательность векторов')
         booleanParam(name: 'DEPLOY_NEXUS', defaultValue: false,
                      description: 'Deploy в Nexus и Komodo: docker-образ + артефакты flow + дистрибутив')
         // Nexus (Nexus 3)
@@ -151,7 +153,9 @@ pipeline {
         stage('verify-cells-icarus') {
             options { timeout(time: 30, unit: 'MINUTES') }
             when { expression { params.RUN_FLOW } }
-            steps { sh 'bash tests/verify_cells_icarus.sh run-latest' }
+            steps {
+                sh "docker run --rm -v $WORKSPACE/run-latest:/work:ro -v $WORKSPACE/tests:/tests:ro $IMAGE:$IMAGE_TAG bash /tests/verify_cells_icarus.sh /work"
+            }
         }
 
         // Этап 2: крупные сетки (alu4, s38417) — Verilator 5:
@@ -159,7 +163,9 @@ pipeline {
         stage('verify-fabric-verilator') {
             options { timeout(time: 90, unit: 'MINUTES') }
             when { expression { params.RUN_FLOW } }
-            steps { sh 'bash tests/verify_fabric_verilator.sh run-latest' }
+            steps {
+                sh "docker run --rm -e VERILATOR_RUN=${params.VERILATOR_RUN ? '1' : '0'} -v $WORKSPACE/run-latest:/work:ro -v $WORKSPACE/tests:/tests:ro $IMAGE:$IMAGE_TAG bash /tests/verify_fabric_verilator.sh /work"
+            }
         }
 
         // Deploy в системы артефактов: Nexus и Komodo.

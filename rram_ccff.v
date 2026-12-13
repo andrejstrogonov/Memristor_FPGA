@@ -1,4 +1,4 @@
-module rram_ccff (
+module ccff_rram (
     input  wire p_reset,
     input  wire p_set,
     input  wire prog_clk,

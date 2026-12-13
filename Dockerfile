@@ -66,8 +66,10 @@ WORKDIR /opt/openfpga
 COPY --from=ofsrc /opt/openfpga ./
 COPY patches/role1_run031.patch /tmp/rram_mux.patch
 COPY patches/role2_verilator_embed.patch /tmp/verilator_embed.patch
+COPY patches/role3_dump_rram_mux_memories.patch /tmp/dump_rram_mem.patch
 RUN patch -p1 --quiet < /tmp/rram_mux.patch \
-    && patch -p1 --quiet < /tmp/verilator_embed.patch
+    && patch -p1 --quiet < /tmp/verilator_embed.patch \
+    && patch -p1 --quiet < /tmp/dump_rram_mem.patch
 
 FROM patched-source AS compile
 RUN --mount=type=cache,target=/ccache,sharing=locked \
@@ -98,7 +100,7 @@ COPY --from=compile /opt/openfpga/ ./
 COPY --from=glibc-runtime-libs /glibc-libs/ /
 COPY --from=runner-build /src/runner/target/release/ofrunner /usr/local/bin/ofrunner
 COPY --from=runner-build /src/runner/target/release/conductor /usr/local/bin/conductor
-COPY rram_1t1r.v rram_ccff.v /opt/openfpga/openfpga_flow/openfpga_cell_library/verilog/
+COPY rram_1t1r.v rram_ccff.v rram_prog_cells.v /opt/openfpga/openfpga_flow/openfpga_cell_library/verilog/
 ENV LD_LIBRARY_PATH=/opt/openfpga/build/yosys:/opt/openfpga/build/openfpga:/lib64:/usr/lib64
 RUN --mount=type=cache,target=/root/.cache/pip \
     python3 -m pip install --no-cache-dir -r requirements.txt \
