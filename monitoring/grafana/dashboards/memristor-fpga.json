@@ -1,0 +1,225 @@
+{
+  "annotations": { "list": [] },
+  "editable": false,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Стек мониторинга (up)",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 2,
+          "title": "Целевые endpoint'ы",
+          "type": "timeseries",
+          "gridPos": { "h": 6, "w": 12, "x": 0, "y": 1 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+          "targets": [{ "refId": "A", "expr": "up", "legendFormat": "{{job}}" }]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Хост ВМ (node-exporter)",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 1 },
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 4,
+          "title": "CPU (%)",
+          "type": "timeseries",
+          "gridPos": { "h": 6, "w": 8, "x": 0, "y": 2 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": {
+            "defaults": { "unit": "percent", "min": 0, "max": 100 },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "100 - avg(irate(node_cpu_seconds_total{job=\"node-exporter\",mode=\"idle\"}[5m])) * 100",
+              "legendFormat": "cpu"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "title": "Память (RAM, загрузка)",
+          "type": "timeseries",
+          "gridPos": { "h": 6, "w": 8, "x": 8, "y": 2 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "percent" }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "1 - node_memory_MemAvailable_bytes{job=\"node-exporter\"} / node_memory_MemTotal_bytes{job=\"node-exporter\"}",
+              "legendFormat": "memory"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "title": "Диск (/rootfs, загрузка)",
+          "type": "timeseries",
+          "gridPos": { "h": 6, "w": 8, "x": 16, "y": 2 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "percent" }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "1 - node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"}",
+              "legendFormat": "rootfs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "CI (Jenkins)",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 2 },
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 8,
+          "title": "Jenkins online",
+          "type": "stat",
+          "gridPos": { "h": 4, "w": 6, "x": 0, "y": 3 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "mappings": [] }, "overrides": [] },
+          "targets": [
+            { "refId": "A", "expr": "up{job=\"jenkins\"}", "legendFormat": "jenkins" }
+          ]
+        },
+        {
+          "id": 9,
+          "title": "Очередь Jenkins",
+          "type": "timeseries",
+          "gridPos": { "h": 4, "w": 6, "x": 6, "y": 3 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+          "targets": [
+            { "refId": "A", "expr": "jenkins_queue_size_value", "legendFormat": "queue" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Flow OpenFPGA (ofrunner)",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 3 },
+      "collapsed": false,
+      "panels": [
+        {
+          "id": 11,
+          "title": "Job'ы задачи (итоги последнего прогона)",
+          "type": "stat",
+          "gridPos": { "h": 4, "w": 6, "x": 0, "y": 4 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "options": { "colorMode": "background", "graphMode": "none" },
+          "fieldConfig": { "defaults": { "mappings": [] }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ofrunner_jobs_total",
+              "legendFormat": "всего"
+            },
+            {
+              "refId": "B",
+              "expr": "ofrunner_jobs_cached_total",
+              "legendFormat": "из кэша"
+            }
+          ]
+        },
+        {
+          "id": 12,
+          "title": "Падения job'ов",
+          "type": "stat",
+          "gridPos": { "h": 4, "w": 6, "x": 6, "y": 4 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "options": { "colorMode": "background", "graphMode": "none" },
+          "fieldConfig": { "defaults": { "mappings": [] }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ofrunner_jobs_failed_total",
+              "legendFormat": "failed"
+            }
+          ]
+        },
+        {
+          "id": 13,
+          "title": "Длительность job'ов",
+          "type": "timeseries",
+          "gridPos": { "h": 6, "w": 12, "x": 12, "y": 4 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ofrunner_job_duration_seconds",
+              "legendFormat": "{{name}} (cached={{cached}})"
+            }
+          ]
+        },
+        {
+          "id": 14,
+          "title": "Прогресс прогона",
+          "type": "timeseries",
+          "gridPos": { "h": 6, "w": 6, "x": 0, "y": 8 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ofrunner_jobs_pending",
+              "legendFormat": "pending"
+            },
+            {
+              "refId": "B",
+              "expr": "ofrunner_jobs_running",
+              "legendFormat": "running"
+            }
+          ]
+        },
+        {
+          "id": 15,
+          "title": "Длительность задачи",
+          "type": "stat",
+          "gridPos": { "h": 4, "w": 6, "x": 6, "y": 8 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": {
+            "defaults": { "unit": "s", "mappings": [] },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ofrunner_task_duration_seconds",
+              "legendFormat": "{{task}}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "refresh": "15s",
+  "schemaVersion": 39,
+  "style": "dark",
+  "tags": ["memristor-fpga", "openfpga"],
+  "templating": { "list": [] },
+  "time": { "from": "now-1h", "to": "now" },
+  "timepicker": {},
+  "timezone": "",
+  "title": "Memristor_FPGA",
+  "uid": "memristor-fpga",
+  "version": 1
+}

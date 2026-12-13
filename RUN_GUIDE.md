@@ -193,15 +193,22 @@ docker run --rm hello-world
 ```bash
 cd ~/Memristor_FPGA          # клон репозитория внутри ВМ
 
-docker compose build          # multi-stage: toolchain || ofsrc -> compile -> runtime
-docker compose run --rm openfpga        # только flow
+docker compose build          # multi-stage: toolchain || ofsrc || runner-build -> compile -> runtime
+docker compose run --rm openfpga        # только flow (нативный Rust-раннер ofrunner)
 docker compose up --wait verify         # flow + гейт мемристорности
 ```
 
-Независимые Docker stages `build-deps`, `ofsrc` и `runtime-base` могут
-собираться BuildKit параллельно. Все stages используют Red Hat UBI 10 Minimal
-с glibc. Затем отдельные stages накладывают RRAM-патч, собирают OpenFPGA и
-переносят в runtime используемые исполняемыми файлами системные библиотеки.
+Задачу запускает нативный Rust-раннер `ofrunner` (порт `run_fpga_task.py` +
+`run_fpga_flow.py`: yosys → rewrite → OpenFPGA Shell — без Python).
+Job'ы идут параллельно, при неизменных входах повторный прогон пропускается
+(артефакты берутся из кэша прошлого `runNNN`), метрики пишутся в
+`monitoring/textfile/ofrunner.prom` и попадают в Grafana.
+
+Независимые Docker stages `build-deps`, `ofsrc`, `runner-build` и
+`runtime-base` могут собираться BuildKit параллельно. Все остальные stages
+используют Red Hat UBI 10 Minimal с glibc. Затем отдельные stages
+накладывают RRAM-патч, собирают OpenFPGA и переносят в runtime используемые
+исполняемыми файлами системные библиотеки.
 
 Результаты появляются в каталоге проекта (bind-mount в
 `.../tasks/memristor_fir`): `runNNN/` и symlink `latest/`, внутри —
@@ -270,13 +277,87 @@ curl -s -u "$U:$T" "$J/job/memristor-fpga/lastBuild/consoleText" | tail -n 40
 
 Или в UI: `memristor-fpga → Build with Parameters → RUN_FLOW=true → Build`.
 
-Стадии: `toolchain` ‖ `ofsrc` → `compile` → `runtime` → `flow` →
-`verify`. Артефакты (`run-latest/**`) архивируются Jenkins'ом, гейт
-`verify` обязан вывести `VERIFY_RRAM: PASS`.
+Стадии: `independent-stages` → `patched-source` → `compile` → `runtime` →
+`flow` → `verify` → (`deploy-artifacts` при DEPLOY_NEXUS=true). Артефакты
+(`run-latest/**`) архивируются Jenkins'ом, гейт `verify` обязан вывести
+`VERIFY_RRAM: PASS`. Flow исполняется по умолчанию нативным Rust-раннером
+(параметр `RUNNER=rust`, см. § 4.6).
 
 > Jenkins-контейнер использует проброшенный `/var/run/docker.sock`, поэтому
 > сборка образов идёт на хосте ВМ и делит BuildKit-кэш с локальными
 > сборками (повторные стадии — секунды).
+
+### 4.4. Мониторинг: Prometheus + Grafana (стек уже поднят)
+
+Prometheus и Grafana работают во внешнем стеке — compose их не дублирует.
+На ВМ достаточно поднять `node-exporter` (отдаёт метрики хоста и
+`ofrunner.prom` через textfile-коллектор, порт 9100 без публикации):
+
+```bash
+docker compose up -d node-exporter
+```
+
+Что мониторится (источники метрик):
+
+| Источник метрик | Механизм |
+|---|---|
+| Хост ВМ (CPU/RAM/диск) | `node-exporter` (pid: host, rootfs) на `<ВМ>:9100` |
+| Jenkins | прометей-плагин, endpoint `/prometheus/` (scrape-джоб `jenkins` — в `monitoring/prometheus/prometheus.yml`) |
+| Прогоны OpenFPGA | `ofrunner` пишет `monitoring/textfile/ofrunner.prom`, node-exporter отдаёт через textfile-коллектор |
+
+Импорт датасорса и дашборда в уже запущенную Grafana (одной командой):
+
+```bash
+export GRAFANA_ADMIN_PASSWORD=... PROMETHEUS_URL="http://<prom>/" GRAFANA_URL="http://<grafana>:3000/"
+bash tools/grafana_import.sh     # Prometheus datasource (uid: prometheus) + дашборд Memristor_FPGA
+```
+
+Файл `monitoring/grafana/dashboards/memristor-fpga.json` можно открыть как
+новый дашборд и вручную. Scrape-конфиг для уже работающего Prometheus:
+достаточно добавить из `monitoring/prometheus/prometheus.yml` джобы
+`node-exporter` и `jenkins` (см. `up{job="..."}`).
+
+### 4.5. Nexus + Komodo — хранение артефактов
+
+Обе системы уже запущены. Один раз провизорить репозитории:
+
+```bash
+export NEXUS_PASS=... KOMODO_PASS=...          # см. .env.example
+bash tools/registry_provision.sh
+```
+
+Скрипт идемпотентно создаёт: **Nexus** — docker hosted `openfpga`
+(connector :8082) + raw `openfpga-artifacts`; **Komodo** —
+docker `openfpga-docker` + generic `openfpga-artifacts`.
+
+Деплой из Jenkins (`DEPLOY_NEXUS=true`, креды — credentials `nexus` и `komodo`):
+
+* образ `openfpga-rram:<tag>` → Nexus `$NEXUS_HOST/openfpga-rram:<tag>` и
+  Komodo `$KOMODO_HOST/$KOMODO_DOCKER_REPO/openfpga-rram:<tag>`;
+* артефакты flow → `$NEXUS_URL/repository/$NEXUS_RAW_REPO/<build>/run-latest.tgz`
+  и `$KOMODO_URL/$KOMODO_RAW_REPO/<build>/run-latest.tgz`.
+
+Все endpoint'ы и имена репозиториев — параметры job (по умолчанию из
+`.env.example`).
+
+### 4.6. Rust-раннер задач (ofrunner)
+
+Стадии `flow` по умолчанию используют нативный Rust-раннер (`RUNNER=rust`) —
+полный порт `run_fpga_task.py` + `run_fpga_flow.py` без Python:
+
+```bash
+ofrunner openfpga_flow/tasks/memristor_fir --show_thread_logs --metrics-dir /textfile
+```
+
+Особенности (детали — `runner/README.md`):
+* все job'ы выполняются параллельно; результат каждого сразу мержится в
+  `task_result.csv` и метрики (merge-on-completion);
+* инкрементальность: при неизменных входах (архитектура/бенчмарки/task.conf)
+  job'ы пропускаются без полного прогона — артефакты берутся из прошлого `runNNN`;
+* для отладки: SQLite `<task>/.ofrunner/state.db` (кэш + граф `run→job→step` +
+  rendered-документы), `ofrunner ... --dump-state`.
+
+Бинарник собирается в Dockerfile (стадия `runner-build`, `cargo build --release`).
 
 ---
 

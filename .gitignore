@@ -1,6 +1,11 @@
 # OpenFPGA run outputs (создаются автоматически при каждом запуске flow)
-run*/
+run[0-9]*/
 latest
+
+# Rust-раннер: артефакты сборки и SQLite-состояние для отладки
+runner/target/
+**/.ofrunner/
+*.prom.tmp
 
 # Артефакты тестовой пирамиды
 tests/out/

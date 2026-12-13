@@ -1,0 +1,2 @@
+# textfile-коллектор node-exporter: сюда раннер ofrunner пишет ofrunner.prom.
+# Каталог монтируется в openfpga:/textfile и node-exporter:/textfile (ro).

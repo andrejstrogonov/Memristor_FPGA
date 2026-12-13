@@ -19,6 +19,30 @@ pipeline {
         // Сборка образов всегда; дорогой fabric-flow — по запросу
         booleanParam(name: 'RUN_FLOW', defaultValue: false,
                      description: 'Прогнать полный flow (Yosys->VPR->OpenFPGA Shell) и гейт verify_rram.sh')
+        choice(name: 'RUNNER', choices: ['rust', 'python'],
+               description: 'Чем запускать задачу: rust = нативный ofrunner (без Python), python = штатный run_fpga_task.py')
+        booleanParam(name: 'DEPLOY_NEXUS', defaultValue: false,
+                     description: 'Deploy в Nexus и Komodo: docker-образ + артефакты flow')
+        // Nexus (Nexus 3)
+        string(name: 'NEXUS_HOST', defaultValue: 'localhost:8082',
+               description: 'Nexus docker-registry connector (host:port)')
+        string(name: 'NEXUS_URL', defaultValue: 'http://nexus:8081',
+               description: 'Nexus UI/REST из сети compose')
+        string(name: 'NEXUS_RAW_REPO', defaultValue: 'openfpga-artifacts',
+               description: 'Nexus raw-репозиторий для артефактов flow')
+        string(name: 'NEXUS_CREDENTIALS_ID', defaultValue: 'nexus',
+               description: 'Jenkins credentialsID (username/password) для Nexus')
+        // Komodo (Artifactory-совместимый)
+        string(name: 'KOMODO_HOST', defaultValue: 'localhost:8080',
+               description: 'Komodo host:port (docker push с префиксом docker-репозитория)')
+        string(name: 'KOMODO_URL', defaultValue: 'http://komodo:8080',
+               description: 'Komodo API/UI из сети compose')
+        string(name: 'KOMODO_DOCKER_REPO', defaultValue: 'openfpga-docker',
+               description: 'Komodo docker-репозиторий для образа')
+        string(name: 'KOMODO_RAW_REPO', defaultValue: 'openfpga-artifacts',
+               description: 'Komodo generic-репозиторий для артефактов flow')
+        string(name: 'KOMODO_CREDENTIALS_ID', defaultValue: 'komodo',
+               description: 'Jenkins credentialsID (username/password) для Komodo')
     }
 
     stages {
@@ -58,15 +82,20 @@ pipeline {
         // Полный flow (Yosys -> VPR -> OpenFPGA Shell) в собранном образе.
         // Файлы задачи загоняем в контейнер через docker cp (без bind-монтов
         // workspace — они не видны хостовому демону изнутри контейнера Jenkins).
+        // По умолчанию — нативный Rust-раннер ofrunner (--metrics-dir пишет
+        // ofrunner.prom для node-exporter/Grafana через textfile-коллектор).
         stage('flow') {
             options { timeout(time: 120, unit: 'MINUTES') }
             when { expression { params.RUN_FLOW } }
             steps {
                 script {
+                    def runCmd = params.RUNNER == 'python'
+                        ? "python3 openfpga_flow/scripts/run_fpga_task.py /opt/openfpga/$TASK --show_thread_logs"
+                        : "ofrunner /opt/openfpga/$TASK --show_thread_logs --metrics-dir /usr/local/share/ofrunner"
                     // --user root: файлы задачи загоняются docker cp от root,
                     // базовый пользователь образа (openfpga_user) не смог бы
                     // писать в run-каталог.
-                    def cid = sh(script: "docker create --user root $IMAGE:$IMAGE_TAG python3 openfpga_flow/scripts/run_fpga_task.py /opt/openfpga/$TASK", returnStdout: true).trim()
+                    def cid = sh(script: "docker create --user root $IMAGE:$IMAGE_TAG $runCmd", returnStdout: true).trim()
                     def rc = 0
                     try {
                         sh "docker cp $WORKSPACE $cid:/opt/openfpga/$TASK"
@@ -75,6 +104,8 @@ pipeline {
                         // выгружаем результат до удаления контейнера — даже при падении;
                         // каталог чистим, чтобы гейт не мог пройти на старых данных
                         sh(script: "rm -rf run-latest && docker cp $cid:/opt/openfpga/$TASK/latest/. run-latest", returnStatus: true)
+                        // метрики прогона для node-exporter/Grafana
+                        sh(script: "docker cp $cid:/usr/local/share/ofrunner/. monitoring/textfile/ 2>/dev/null || true", returnStatus: true)
                         sh "docker rm -f $cid"
                     }
                     archiveArtifacts artifacts: 'run-latest/**', allowEmptyArchive: true
@@ -92,6 +123,57 @@ pipeline {
             options { timeout(time: 10, unit: 'MINUTES') }
             when { expression { params.RUN_FLOW } }
             steps { sh 'bash tests/verify_rram.sh run-latest' }
+        }
+
+        // Deploy в системы артефактов: Nexus и Komodo.
+        // Образ -> docker-репозитории; артефакты flow -> raw-репозитории.
+        // Репозитории создаются tools/registry_provision.sh.
+        stage('deploy-artifacts') {
+            options { timeout(time: 20, unit: 'MINUTES') }
+            when { expression { params.DEPLOY_NEXUS } }
+            steps {
+                script {
+                    // --- Docker-образ в каждую настроенную registry ---
+                    withCredentials([
+                        usernamePassword(credentialsId: params.NEXUS_CREDENTIALS_ID,
+                                         usernameVariable: 'NEXUS_USER',
+                                         passwordVariable: 'NEXUS_PASS'),
+                        usernamePassword(credentialsId: params.KOMODO_CREDENTIALS_ID,
+                                         usernameVariable: 'KOMODO_USER',
+                                         passwordVariable: 'KOMODO_PASS'),
+                    ]) {
+                        // Nexus: registry host:port без префикса
+                        sh '''
+                            printf '%s\n' "$NEXUS_PASS" | docker login "$NEXUS_HOST" -u "$NEXUS_USER" --password-stdin
+                            docker tag $IMAGE:$IMAGE_TAG $NEXUS_HOST/$IMAGE:$IMAGE_TAG
+                            docker push $NEXUS_HOST/$IMAGE:$IMAGE_TAG
+                            docker logout "$NEXUS_HOST"
+                            echo "++ Nexus: $NEXUS_HOST/$IMAGE:$IMAGE_TAG"
+                        '''
+                        // Komodo: docker push с префиксом docker-репозитория
+                        sh '''
+                            printf '%s\n' "$KOMODO_PASS" | docker login "$KOMODO_HOST" -u "$KOMODO_USER" --password-stdin
+                            docker tag $IMAGE:$IMAGE_TAG $KOMODO_HOST/$KOMODO_DOCKER_REPO/$IMAGE:$IMAGE_TAG
+                            docker push $KOMODO_HOST/$KOMODO_DOCKER_REPO/$IMAGE:$IMAGE_TAG
+                            docker logout "$KOMODO_HOST"
+                            echo "++ Komodo: $KOMODO_HOST/$KOMODO_DOCKER_REPO/$IMAGE:$IMAGE_TAG"
+                        '''
+                        // Артефакты flow: Nexus raw + Komodo generic
+                        if (params.RUN_FLOW && fileExists('run-latest')) {
+                            sh '''
+                                tar czf run-latest.tgz run-latest
+                                curl -fsS -u "$NEXUS_USER:$NEXUS_PASS" \
+                                  --upload-file run-latest.tgz \
+                                  "$NEXUS_URL/repository/$NEXUS_RAW_REPO/$BUILD_NUMBER/run-latest.tgz"
+                                curl -fsS -u "$KOMODO_USER:$KOMODO_PASS" \
+                                  --upload-file run-latest.tgz \
+                                  "$KOMODO_URL/$KOMODO_RAW_REPO/$BUILD_NUMBER/run-latest.tgz"
+                            '''
+                            archiveArtifacts artifacts: 'run-latest.tgz', allowEmptyArchive: true
+                        }
+                    }
+                }
+            }
         }
     }
 

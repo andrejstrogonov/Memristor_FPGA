@@ -1,12 +1,18 @@
-# Состав:
-#   jenkins   — оркестратор пайплайна (Jenkinsfile); docker CLI + хостовый
-#               docker.sock -> общий BuildKit-кэш (стадии пролетают за секунды)
-#   openfpga  — прогон задачи Yosys->VPR->OpenFPGA Shell (LD_LIBRARY_PATH в образе)
-#   verify    — локальный гейт tests/verify_rram.sh после flow
+# Стек Memristor_FPGA.
 #
-#   docker compose up -d jenkins   — CI на http://localhost:8081/jenkins
-#   docker compose run --rm openfpga — только flow
-#   docker compose up --wait verify  — flow + гейт мемристорности
+# Jenkins, Prometheus, Grafana, Nexus и Komodo подняты как внешний стек
+# (см. .env.example) — здесь не дублируются. В compose остаются только
+# инструменты прогона:
+#   jenkins       — оркестратор пайплайна (Jenkinsfile)
+#   openfpga      — прогон задачи Yosys->VPR->OpenFPGA Shell нативным
+#                   Rust-раннером ofrunner (без Python)
+#   verify        — локальный гейт tests/verify_rram.sh после flow
+#   node-exporter — метрики хоста ВМ + textfile-коллектор ofrunner.prom
+#                   (его считывает уже работающий Prometheus)
+#
+#   docker compose up -d jenkins         — CI
+#   docker compose run --rm openfpga     — только flow
+#   docker compose up --wait verify      — flow + гейт мемристорности
 name: memristor-fpga
 
 services:
@@ -32,11 +38,15 @@ services:
       - type: bind
         source: .
         target: /opt/openfpga/openfpga_flow/tasks/memristor_fir
+      - type: bind
+        source: ./monitoring/textfile
+        target: /textfile
     command:
-      - python3
-      - openfpga_flow/scripts/run_fpga_task.py
+      - ofrunner
       - openfpga_flow/tasks/memristor_fir
       - --show_thread_logs
+      - --metrics-dir
+      - /textfile
 
   verify:
     image: openfpga-rram:0.4.0-ubi10.2-of-d8714f067
@@ -53,7 +63,20 @@ services:
       - openfpga_flow/tasks/memristor_fir/tests/verify_rram.sh
       - openfpga_flow/tasks/memristor_fir/latest
 
+  # Метрики хоста: файлы из monitoring/textfile (ofrunner.prom) отдаёт
+  # textfile-коллектор; внешний Prometheus сканирует <ВМ>:9100.
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: node-exporter
+    restart: unless-stopped
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+      - ./monitoring/textfile:/textfile:ro
+    command:
+      - --path.rootfs=/host
+      - --collector.textfile.directory=/textfile
+
 volumes:
   jenkins_home:
     external: true
-
