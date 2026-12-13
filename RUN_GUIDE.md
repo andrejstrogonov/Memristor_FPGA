@@ -347,6 +347,8 @@ docker `openfpga-docker` + generic `openfpga-artifacts`.
 
 ```bash
 ofrunner openfpga_flow/tasks/memristor_fir --show_thread_logs --metrics-dir /textfile
+# выборка бенчмарков (форма Conductor шлёт такой вызов):
+ofrunner openfpga_flow/tasks/memristor_fir --benchmarks bench0,bench2
 ```
 
 Особенности (детали — `runner/README.md`):
@@ -354,10 +356,42 @@ ofrunner openfpga_flow/tasks/memristor_fir --show_thread_logs --metrics-dir /tex
   `task_result.csv` и метрики (merge-on-completion);
 * инкрементальность: при неизменных входах (архитектура/бенчмарки/task.conf)
   job'ы пропускаются без полного прогона — артефакты берутся из прошлого `runNNN`;
+* `--benchmarks <список>` — выборка бенчмарков (по имени секции `benchN` или
+  top-модулю);
 * для отладки: SQLite `<task>/.ofrunner/state.db` (кэш + граф `run→job→step` +
   rendered-документы), `ofrunner ... --dump-state`.
 
 Бинарник собирается в Dockerfile (стадия `runner-build`, `cargo build --release`).
+
+### 4.7. Поток «Кирилл»: Conductor → Jenkins → Nexus → Grafana
+
+Кирилл имеет **только движок в Docker Desktop** (образ из Nexus) и web-форму
+`conductor` (в том же образе); администратор мониторит весь бэк через
+Grafana/Prometheus, а пересборка и деплой идут через Jenkins.
+
+```bash
+# На стороне Кирилла (см. docker-compose.desktop.yml):
+#   docker login $NEXUS_HOST && docker pull $NEXUS_HOST/openfpga-rram:<tag>
+docker compose -f docker-compose.desktop.yml --env-file .env up -d conductor
+# форма: http://localhost:8085
+```
+
+Форма (`conductor`, Rust-бинарник, страницы `/`, `/run`, `/runs`, `/runs/<n>`):
+1. **Архитектуры XML** — редактируются прямо в форме или загружаются файлом
+   (`vpr_arch_mem.xml`, `openfpga_arch_mem.xml`) → эксперименты с любыми
+   архитектурами;
+2. **Бенчмарки** — чекбоксы, по умолчанию все четыре
+   (`counterup16_1clk_posedge_sync_resetp,alu4,s38417,fsm_4state`);
+3. Запуск → Jenkins (`buildWithParameters` с crumb): `VPR_ARCH_XML`/
+   `OPENFPGA_ARCH_XML` (base64), `BENCHMARKS`, `DEPLOY_NEXUS`;
+4. Статус — стадии Jenkins (wfapi) + ссылки на артефакты в Nexus и дашборд Grafana.
+
+Jenkins (стадия `flow`) декодирует XML, `ofrunner` гоняет выбранные бенчмарки,
+метрики идут в Prometheus/Grafana; стадия `deploy-artifacts` кладёт в Nexus:
+* docker-образ `openfpga-rram:<tag>` (движок + форма для Kirill);
+* `run-latest.tgz` (артефакты прогона);
+* `memristor-fpga-dist.tgz` (дистрибутив: Dockerfile, compose, runner, форма,
+  мониторинг, docs, `.env.example`).
 
 ---
 

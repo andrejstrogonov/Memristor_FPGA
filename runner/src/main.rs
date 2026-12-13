@@ -52,6 +52,7 @@ OPTIONS:
     --metrics-dir <DIR>      Каталог для ofrunner.prom (Prometheus textfile)
     --no-cache               Не пропускать job'ы по кэшу прошлых прогонов
     --force                  Игнорировать кэш и перезаписать его заново
+    --benchmarks <list>      Выборка бенчмарков: bench0,bench1 (или имена top-модулей)
     --dump-state             Напечатать отладочное состояние (SQLite+граф)
     -h, --help               Эта справка";
 
@@ -69,6 +70,7 @@ struct Args {
     no_cache: bool,
     force: bool,
     dump_state: bool,
+    benchmarks: Vec<String>,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -86,6 +88,7 @@ fn parse_args() -> Result<Args, String> {
         no_cache: false,
         force: false,
         dump_state: false,
+        benchmarks: Vec::new(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
@@ -103,6 +106,10 @@ fn parse_args() -> Result<Args, String> {
             "--continue_on_fail" => args.continue_on_fail = true,
             "--show_thread_logs" => args.show_thread_logs = true,
             "--dump-state" => args.dump_state = true,
+            "--benchmarks" => {
+                let v = it.next().ok_or("--benchmarks требует значение")?;
+                args.benchmarks = v.split(',').map(str::trim).map(str::to_string).filter(|s| !s.is_empty()).collect();
+            }
             "--default_tool_path" => {
                 args.default_tool_path = Some(PathBuf::from(it.next().ok_or("--default_tool_path требует значение")?))
             }
@@ -233,6 +240,7 @@ fn main() {
             &of_path,
             &default_tool_path,
             args.debug,
+            &args.benchmarks,
         ) {
             Ok(p) => p,
             Err(e) => {

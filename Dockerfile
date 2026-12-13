@@ -35,9 +35,9 @@ RUN git clone --filter=blob:none "${OF_REPO}" /opt/openfpga \
     && git checkout "${OF_REF}" \
     && git submodule update --init --recursive --depth 1
 
-# Rust-раннер задач (ofrunner) — независимая стадия, BuildKit собирает её
-# параллельно build-deps/ofsrc. Заменяет python-скрипты run_fpga_task.py и
-# run_fpga_flow.py: единый нативный бинарник, без интерпретатора.
+# Rust-раннер и web-форма задач (ofrunner + conductor) — независимая стадия,
+# BuildKit собирает её параллельно build-deps/ofsrc. Заменяют python-скрипты
+# run_fpga_task.py и run_fpga_flow.py: единые нативные бинарники, без Python.
 FROM rust:1.85-slim AS runner-build
 RUN apt-get update && apt-get install -y --no-install-recommends gcc && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/runner
@@ -82,6 +82,7 @@ FROM runtime-base AS runtime
 COPY --from=compile /opt/openfpga/ ./
 COPY --from=glibc-runtime-libs /glibc-libs/ /
 COPY --from=runner-build /src/runner/target/release/ofrunner /usr/local/bin/ofrunner
+COPY --from=runner-build /src/runner/target/release/conductor /usr/local/bin/conductor
 COPY rram_1t1r.v rram_ccff.v /opt/openfpga/openfpga_flow/openfpga_cell_library/verilog/
 ENV LD_LIBRARY_PATH=/opt/openfpga/build/yosys:/opt/openfpga/build/openfpga:/lib64:/usr/lib64
 RUN --mount=type=cache,target=/root/.cache/pip \

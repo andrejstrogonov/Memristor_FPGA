@@ -1,0 +1,66 @@
+# Стек КИРИЛЛА: исключительно движок в Docker Desktop.
+# Образы и дистрибутив он получает из Nexus (admin): см. tools/registry_provision.sh
+# и stage deploy-artifacts в Jenkinsfile.
+#
+#   export NEXUS_HOST=localhost:8082 NEXUS_USER=... NEXUS_PASS=...
+#   docker login "$NEXUS_HOST" -u "$NEXUS_USER" --password-stdin
+#   docker pull "$NEXUS_HOST"/openfpga-rram:<tag>
+#
+#   docker compose -f docker-compose.desktop.yml --env-file .env up -d conductor
+#   # форма: http://localhost:8085  (архитектуры через XML -> Jenkins на бэке)
+#   docker compose -f docker-compose.desktop.yml run --rm openfpga   # локальный прогон
+name: memristor-fpga-desktop
+
+services:
+  openfpga:
+    image: ${NEXUS_HOST}/openfpga-rram:${ENGINE_TAG:-0.4.0-ubi10.2-of-d8714f067}
+    working_dir: /opt/openfpga
+    volumes:
+      - type: bind
+        source: ./
+        target: /opt/openfpga/openfpga_flow/tasks/memristor_fir
+      - type: bind
+        source: ./monitoring/textfile
+        target: /textfile
+    command:
+      - ofrunner
+      - openfpga_flow/tasks/memristor_fir
+      - --show_thread_logs
+      - --metrics-dir
+      - /textfile
+
+  conductor:
+    image: ${NEXUS_HOST}/openfpga-rram:${ENGINE_TAG:-0.4.0-ubi10.2-of-d8714f067}
+    container_name: conductor
+    restart: unless-stopped
+    ports:
+      - "8085:8085"
+    environment:
+      LISTEN: "0.0.0.0:8085"
+      JENKINS_URL: ${JENKINS_URL:?укажите JENKINS_URL в .env}
+      JENKINS_USER: ${JENKINS_USER:-admin}
+      JENKINS_TOKEN: ${JENKINS_TOKEN:-}
+      JENKINS_JOB: ${JENKINS_JOB:-memristor-fpga}
+      NEXUS_URL: ${NEXUS_URL:?укажите NEXUS_URL в .env}
+      NEXUS_RAW_REPO: ${NEXUS_RAW_REPO:-openfpga-artifacts}
+      GRAFANA_URL: ${GRAFANA_URL:?укажите GRAFANA_URL в .env}
+      TASK_ARCH_DIR: /opt/openfpga/openfpga_flow/tasks/memristor_fir
+      BENCHMARKS: ${BENCHMARKS:-counterup16_1clk_posedge_sync_resetp,alu4,s38417,fsm_4state}
+      ENGINE_IMAGE: openfpga-rram:${ENGINE_TAG:-0.4.0-ubi10.2-of-d8714f067}
+    volumes:
+      - type: bind
+        source: ./
+        target: /opt/openfpga/openfpga_flow/tasks/memristor_fir
+    command:
+      - conductor
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    restart: unless-stopped
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+      - ./monitoring/textfile:/textfile:ro
+    command:
+      - --path.rootfs=/host
+      - --collector.textfile.directory=/textfile

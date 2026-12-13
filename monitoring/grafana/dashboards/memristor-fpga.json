@@ -82,16 +82,41 @@
     },
     {
       "id": 7,
-      "title": "CI (Jenkins)",
+      "title": "Бэк (все сервисы)",
       "type": "row",
       "gridPos": { "h": 1, "w": 24, "x": 0, "y": 2 },
       "collapsed": true,
       "panels": [
         {
           "id": 8,
+          "title": "Живость бэка (up)",
+          "type": "stat",
+          "gridPos": { "h": 4, "w": 24, "x": 0, "y": 3 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "options": { "colorMode": "background", "graphMode": "none" },
+          "fieldConfig": { "defaults": { "mappings": [] }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "up",
+              "legendFormat": "{{job}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "CI (Jenkins)",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 3 },
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 10,
           "title": "Jenkins online",
           "type": "stat",
-          "gridPos": { "h": 4, "w": 6, "x": 0, "y": 3 },
+          "gridPos": { "h": 4, "w": 6, "x": 0, "y": 4 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "mappings": [] }, "overrides": [] },
           "targets": [
@@ -99,27 +124,38 @@
           ]
         },
         {
-          "id": 9,
+          "id": 11,
           "title": "Очередь Jenkins",
           "type": "timeseries",
-          "gridPos": { "h": 4, "w": 6, "x": 6, "y": 3 },
+          "gridPos": { "h": 4, "w": 6, "x": 6, "y": 4 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
           "targets": [
             { "refId": "A", "expr": "jenkins_queue_size_value", "legendFormat": "queue" }
           ]
+        },
+        {
+          "id": 12,
+          "title": "Executors Jenkins",
+          "type": "stat",
+          "gridPos": { "h": 4, "w": 6, "x": 12, "y": 4 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "short", "mappings": [] }, "overrides": [] },
+          "targets": [
+            { "refId": "A", "expr": "jenkins_mode_executors", "legendFormat": "{{label}} ({{path}})" }
+          ]
         }
       ]
     },
     {
-      "id": 10,
+      "id": 13,
       "title": "Flow OpenFPGA (ofrunner)",
       "type": "row",
       "gridPos": { "h": 1, "w": 24, "x": 0, "y": 3 },
       "collapsed": false,
       "panels": [
         {
-          "id": 11,
+          "id": 14,
           "title": "Job'ы задачи (итоги последнего прогона)",
           "type": "stat",
           "gridPos": { "h": 4, "w": 6, "x": 0, "y": 4 },
@@ -127,20 +163,12 @@
           "options": { "colorMode": "background", "graphMode": "none" },
           "fieldConfig": { "defaults": { "mappings": [] }, "overrides": [] },
           "targets": [
-            {
-              "refId": "A",
-              "expr": "ofrunner_jobs_total",
-              "legendFormat": "всего"
-            },
-            {
-              "refId": "B",
-              "expr": "ofrunner_jobs_cached_total",
-              "legendFormat": "из кэша"
-            }
+            { "refId": "A", "expr": "ofrunner_jobs_total", "legendFormat": "всего" },
+            { "refId": "B", "expr": "ofrunner_jobs_cached_total", "legendFormat": "из кэша" }
           ]
         },
         {
-          "id": 12,
+          "id": 15,
           "title": "Падения job'ов",
           "type": "stat",
           "gridPos": { "h": 4, "w": 6, "x": 6, "y": 4 },
@@ -148,15 +176,11 @@
           "options": { "colorMode": "background", "graphMode": "none" },
           "fieldConfig": { "defaults": { "mappings": [] }, "overrides": [] },
           "targets": [
-            {
-              "refId": "A",
-              "expr": "ofrunner_jobs_failed_total",
-              "legendFormat": "failed"
-            }
+            { "refId": "A", "expr": "ofrunner_jobs_failed_total", "legendFormat": "failed" }
           ]
         },
         {
-          "id": 13,
+          "id": 16,
           "title": "Длительность job'ов",
           "type": "timeseries",
           "gridPos": { "h": 6, "w": 12, "x": 12, "y": 4 },
@@ -171,40 +195,73 @@
           ]
         },
         {
-          "id": 14,
+          "id": 17,
           "title": "Прогресс прогона",
           "type": "timeseries",
           "gridPos": { "h": 6, "w": 6, "x": 0, "y": 8 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
           "targets": [
-            {
-              "refId": "A",
-              "expr": "ofrunner_jobs_pending",
-              "legendFormat": "pending"
-            },
-            {
-              "refId": "B",
-              "expr": "ofrunner_jobs_running",
-              "legendFormat": "running"
-            }
+            { "refId": "A", "expr": "ofrunner_jobs_pending", "legendFormat": "pending" },
+            { "refId": "B", "expr": "ofrunner_jobs_running", "legendFormat": "running" }
           ]
         },
         {
-          "id": 15,
+          "id": 18,
           "title": "Длительность задачи",
           "type": "stat",
           "gridPos": { "h": 4, "w": 6, "x": 6, "y": 8 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "fieldConfig": {
-            "defaults": { "unit": "s", "mappings": [] },
-            "overrides": []
-          },
+          "fieldConfig": { "defaults": { "unit": "s", "mappings": [] }, "overrides": [] },
+          "targets": [
+            { "refId": "A", "expr": "ofrunner_task_duration_seconds", "legendFormat": "{{task}}" }
+          ]
+        },
+        {
+          "id": 19,
+          "title": "Бенчмарки: длительность (по имени)",
+          "type": "bargauge",
+          "gridPos": { "h": 5, "w": 12, "x": 0, "y": 12 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "options": { "orientation": "horizontal", "displayMode": "lcd" },
+          "fieldConfig": { "defaults": { "unit": "s", "mappings": [] }, "overrides": [] },
           "targets": [
             {
               "refId": "A",
-              "expr": "ofrunner_task_duration_seconds",
-              "legendFormat": "{{task}}"
+              "expr": "avg by (name) (ofrunner_job_duration_seconds)",
+              "legendFormat": "{{name}}"
+            }
+          ]
+        },
+        {
+          "id": 20,
+          "title": "Бенчмарки: кэш-хиты (без полного прогона)",
+          "type": "stat",
+          "gridPos": { "h": 5, "w": 6, "x": 12, "y": 12 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "options": { "colorMode": "background", "graphMode": "name" },
+          "fieldConfig": { "defaults": { "unit": "short", "mappings": [] }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum ofrunner_jobs_cached_total / clamp_min(sum ofrunner_jobs_total, 1) * 100",
+              "legendFormat": "% из кэша"
+            }
+          ]
+        },
+        {
+          "id": 21,
+          "title": "Бенчмарки: падения (последний прогон)",
+          "type": "stat",
+          "gridPos": { "h": 5, "w": 6, "x": 18, "y": 12 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "options": { "colorMode": "background", "graphMode": "name" },
+          "fieldConfig": { "defaults": { "mappings": [] }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (name) (ofrunner_jobs_failed_total)",
+              "legendFormat": "{{name}}"
             }
           ]
         }

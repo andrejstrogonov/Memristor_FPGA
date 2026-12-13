@@ -48,6 +48,34 @@ services:
       - --metrics-dir
       - /textfile
 
+  # Web-форма для экспериментов с архитектурами (XML) — тот же образ из Nexus,
+  # внутри rust-бинарник conductor. Кирилл открывает форму и шлёт запуски бэку.
+  conductor:
+    image: openfpga-rram:0.4.0-ubi10.2-of-d8714f067
+    container_name: conductor
+    restart: unless-stopped
+    working_dir: /opt/openfpga
+    ports:
+      - "8085:8085"
+    environment:
+      LISTEN: "0.0.0.0:8085"
+      JENKINS_URL: ${JENKINS_URL:-http://jenkins:8080}
+      JENKINS_USER: ${JENKINS_USER:-admin}
+      JENKINS_TOKEN: ${JENKINS_TOKEN:-}
+      JENKINS_JOB: ${JENKINS_JOB:-memristor-fpga}
+      NEXUS_URL: ${NEXUS_URL:-http://nexus:8081}
+      NEXUS_RAW_REPO: ${NEXUS_RAW_REPO:-openfpga-artifacts}
+      GRAFANA_URL: ${GRAFANA_URL:-http://grafana:3000}
+      TASK_ARCH_DIR: /opt/openfpga/openfpga_flow/tasks/memristor_fir
+      BENCHMARKS: ${BENCHMARKS:-counterup16_1clk_posedge_sync_resetp,alu4,s38417,fsm_4state}
+      ENGINE_IMAGE: ${ENGINE_IMAGE:-openfpga-rram:0.4.0-ubi10.2-of-d8714f067}
+    volumes:
+      - type: bind
+        source: .
+        target: /opt/openfpga/openfpga_flow/tasks/memristor_fir
+    command:
+      - conductor
+
   verify:
     image: openfpga-rram:0.4.0-ubi10.2-of-d8714f067
     working_dir: /opt/openfpga

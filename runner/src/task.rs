@@ -262,6 +262,7 @@ pub fn generate_jobs(
     of_path: &Path,
     default_tool_path: &Path,
     debug: bool,
+    bench_filter: &[String],
 ) -> Result<TaskPlan, String> {
     let raw = std::fs::read_to_string(conf_file)
         .map_err(|e| format!("Missing configuration file {conf_file:?}: {e}"))?;
@@ -315,6 +316,19 @@ pub fn generate_jobs(
     let bench_section: Vec<(String, Option<String>)> =
         crate::ini::interpolated_section(&ini, "BENCHMARKS");
     for (bench_name, bench_value) in &bench_section {
+        // --benchmarks bench0,bench2 | counterup16 | all
+        if !bench_filter.is_empty() {
+            let top = match lookup(&synth, &format!("{bench_name}_top")) {
+                Some(t) => t,
+                None => bench_name.clone(),
+            };
+            let keep = bench_filter
+                .iter()
+                .any(|f| f.eq_ignore_ascii_case(bench_name) || f.eq_ignore_ascii_case(&top));
+            if !keep {
+                continue;
+            }
+        }
         let mut files = Vec::new();
         for eachpath in bench_value.clone().unwrap_or_default().split(',') {
             let found = glob_simple(eachpath.trim());

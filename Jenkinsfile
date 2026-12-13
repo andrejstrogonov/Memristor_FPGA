@@ -21,8 +21,14 @@ pipeline {
                      description: 'Прогнать полный flow (Yosys->VPR->OpenFPGA Shell) и гейт verify_rram.sh')
         choice(name: 'RUNNER', choices: ['rust', 'python'],
                description: 'Чем запускать задачу: rust = нативный ofrunner (без Python), python = штатный run_fpga_task.py')
+        string(name: 'VPR_ARCH_XML', defaultValue: '',
+               description: 'base64 VPR-архитектуры (vpr_arch_mem.xml) — от Conductor; пусто = из репозитория')
+        string(name: 'OPENFPGA_ARCH_XML', defaultValue: '',
+               description: 'base64 OpenFPGA-архитектуры (openfpga_arch_mem.xml) — от Conductor; пусто = из репозитория')
+        string(name: 'BENCHMARKS', defaultValue: 'all',
+               description: 'Бенчмарки для flow: all | bench0,bench2 | имена top-модулей')
         booleanParam(name: 'DEPLOY_NEXUS', defaultValue: false,
-                     description: 'Deploy в Nexus и Komodo: docker-образ + артефакты flow')
+                     description: 'Deploy в Nexus и Komodo: docker-образ + артефакты flow + дистрибутив')
         // Nexus (Nexus 3)
         string(name: 'NEXUS_HOST', defaultValue: 'localhost:8082',
                description: 'Nexus docker-registry connector (host:port)')
@@ -89,9 +95,19 @@ pipeline {
             when { expression { params.RUN_FLOW } }
             steps {
                 script {
+                    // Архитектуры прилетают из Conductor base64-параметрами —
+                    // кладём их в workspace до docker cp.
+                    if (params.VPR_ARCH_XML) {
+                        sh "printf '%s' '$params.VPR_ARCH_XML' | base64 -d > vpr_arch_mem.xml"
+                    }
+                    if (params.OPENFPGA_ARCH_XML) {
+                        sh "printf '%s' '$params.OPENFPGA_ARCH_XML' | base64 -d > openfpga_arch_mem.xml"
+                    }
+                    def benchArgs = (params.BENCHMARKS && params.BENCHMARKS != 'all')
+                        ? "--benchmarks ${params.BENCHMARKS}" : ""
                     def runCmd = params.RUNNER == 'python'
                         ? "python3 openfpga_flow/scripts/run_fpga_task.py /opt/openfpga/$TASK --show_thread_logs"
-                        : "ofrunner /opt/openfpga/$TASK --show_thread_logs --metrics-dir /usr/local/share/ofrunner"
+                        : "ofrunner /opt/openfpga/$TASK --show_thread_logs --metrics-dir /usr/local/share/ofrunner $benchArgs"
                     // --user root: файлы задачи загоняются docker cp от root,
                     // базовый пользователь образа (openfpga_user) не смог бы
                     // писать в run-каталог.
@@ -171,6 +187,22 @@ pipeline {
                             '''
                             archiveArtifacts artifacts: 'run-latest.tgz', allowEmptyArchive: true
                         }
+                        // Дистрибутив приложения (движок + web-форма + мониторинг):
+                        // Кирилл забирает его из Nexus/raw и поднимает в Docker Desktop
+                        sh '''
+                            tar czf memristor-fpga-dist.tgz \
+                              Dockerfile docker-compose.yml docker-compose.desktop.yml \
+                              Jenkinsfile Jenkinsfile rram_1t1r.v rram_ccff.v \
+                              runner tools monitoring config .env.example \
+                              README.md RUN_GUIDE.md 2>/dev/null || true
+                            curl -fsS -u "$NEXUS_USER:$NEXUS_PASS" \
+                              --upload-file memristor-fpga-dist.tgz \
+                              "$NEXUS_URL/repository/$NEXUS_RAW_REPO/$BUILD_NUMBER/memristor-fpga-dist.tgz"
+                            curl -fsS -u "$KOMODO_USER:$KOMODO_PASS" \
+                              --upload-file memristor-fpga-dist.tgz \
+                              "$KOMODO_URL/$KOMODO_RAW_REPO/$BUILD_NUMBER/memristor-fpga-dist.tgz"
+                        '''
+                        archiveArtifacts artifacts: 'memristor-fpga-dist.tgz', allowEmptyArchive: true
                     }
                 }
             }

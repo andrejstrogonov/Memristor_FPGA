@@ -86,4 +86,26 @@ cd runner && cargo build --release
 docker build --target runner-build -t ofrunner-build .
 ```
 
-Зависимости: `regex`, `rusqlite` (bundled SQLite, требует gcc).
+Бинарники: `runner/target/release/ofrunner` и `runner/target/release/conductor`.
+
+Зависимости: `regex`, `rusqlite` (bundled SQLite, требует gcc), `tiny_http`,
+`base64` (conductor).
+
+## conductor — web-форма для экспериментов с архитектурами
+
+Тот же образ, что и движок; Кирилл поднимает форму в Docker Desktop
+(см. `docker-compose.desktop.yml`) и шлёт запуски бэку:
+
+```bash
+conductor   # env: LISTEN, JENKINS_URL, JENKINS_USER, JENKINS_TOKEN,
+            # JENKINS_JOB, NEXUS_URL, NEXUS_RAW_REPO, GRAFANA_URL,
+            # TASK_ARCH_DIR, BENCHMARKS, ENGINE_IMAGE
+```
+
+Страницы: `/` (форма: XML-архитектуры + бенчмарки + запуск/пересборка),
+`/run` (POST → Jenkins `buildWithParameters`: `VPR_ARCH_XML`/`OPENFPGA_ARCH_XML`
+base64 + `BENCHMARKS` + `DEPLOY_NEXUS`), `/runs`, `/runs/<n>` (стадии wfapi +
+ссылки на Nexus/Grafana), `/healthz`.
+
+Дистрибутив (движок + форма + мониторинг) публикуется в Nexus стадией
+`deploy-artifacts` Jenkinsfile'а как `memristor-fpga-dist.tgz`.
