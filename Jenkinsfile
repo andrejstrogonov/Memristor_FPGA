@@ -30,7 +30,7 @@ pipeline {
         booleanParam(name: 'DEPLOY_NEXUS', defaultValue: false,
                      description: 'Deploy в Nexus и Komodo: docker-образ + артефакты flow + дистрибутив')
         // Nexus (Nexus 3)
-        string(name: 'NEXUS_HOST', defaultValue: 'localhost:8082',
+        string(name: 'NEXUS_HOST', defaultValue: 'localhost:8084',
                description: 'Nexus docker-registry connector (host:port)')
         string(name: 'NEXUS_URL', defaultValue: 'http://nexus:8081',
                description: 'Nexus UI/REST из сети compose')

@@ -52,7 +52,7 @@ if [ -n "$NEXUS_PASS" ]; then
             \"name\": \"${NEXUS_DOCKER_REPO}\",
             \"online\": true,
             \"storage\": { \"blobStoreName\": \"default\", \"strictContentTypeValidation\": true, \"writePolicy\": \"allow_once\" },
-            \"docker\": { \"httpPort\": 8082, \"v1Enabled\": false, \"forceAuth\": true }
+            \"docker\": { \"httpPort\": 8082, \"v1Enabled\": false, \"forceBasicAuth\": true }
           }" \
       "${NEXUS_URL}/service/rest/v1/repositories/docker/hosted" >/dev/null
     echo "++ создан docker hosted ${NEXUS_DOCKER_REPO} (connector :8082)"
