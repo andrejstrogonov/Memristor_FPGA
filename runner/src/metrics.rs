@@ -17,6 +17,10 @@ pub fn write(dir: &Path, task: &str, outcomes: &[JobOutcome], pending: Option<us
     out.push_str("# TYPE ofrunner_jobs_total gauge\n");
     out.push_str(&format!("ofrunner_jobs_total {total}\n"));
 
+    out.push_str("# HELP ofrunner_task_ok 1 if all jobs of the last task run succeeded.\n");
+    out.push_str("# TYPE ofrunner_task_ok gauge\n");
+    out.push_str(&format!("ofrunner_task_ok {}\n", u8::from(failed == 0)));
+
     out.push_str("# HELP ofrunner_jobs_failed_total Failed runner jobs in the current task run.\n");
     out.push_str("# TYPE ofrunner_jobs_failed_total gauge\n");
     out.push_str(&format!("ofrunner_jobs_failed_total {failed}\n"));

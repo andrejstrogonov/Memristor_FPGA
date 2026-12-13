@@ -70,6 +70,8 @@ pub struct FlowArgs {
     pub default_tool_path: Option<PathBuf>,
     /// Известные argparse-флаги (--vpr_fpga_verilog и т.п.).
     pub flags: std::collections::BTreeSet<String>,
+    /// Известные value-аргументы с непустым значением (--vpr_fpga_verilog_dir и т.п.).
+    pub values: std::collections::BTreeSet<String>,
     /// OpenFPGAArgs: пары (--UNKNOWN_KEY, value) -> (UPPER, value).
     pub extra: Vec<(String, String)>,
 }
@@ -112,24 +114,39 @@ fn parse_flow_args(cmds: &[String]) -> Result<FlowArgs, String> {
     }
 
     let get = |k: &str| vals.get(k).cloned();
+    let top = get("top_module").unwrap_or_else(|| "top".into());
+    let fpga_flow = get("fpga_flow").unwrap_or_else(|| "yosys_vpr".into());
+    let run_dir: PathBuf = get("run_dir").map(PathBuf::from).unwrap_or_default();
+    let shell_template = get("openfpga_shell_template").map(PathBuf::from);
+    let openfpga_arch_file = get("openfpga_arch_file").map(PathBuf::from);
+    let sim_setting = get("openfpga_sim_setting_file").map(PathBuf::from);
+    let yosys_tmpl = get("yosys_tmpl").filter(|v| !v.is_empty());
+    let ys_rewrite_tmpl = get("ys_rewrite_tmpl").filter(|v| !v.is_empty());
+    let flow_config = get("flow_config").map(PathBuf::from);
+    let values: std::collections::BTreeSet<String> = vals
+        .iter()
+        .filter(|(_, v)| !v.is_empty())
+        .map(|(k, _)| k.clone())
+        .collect();
     Ok(FlowArgs {
         arch_file: arch.ok_or("нет arch файла в аргументах job'а")?,
         benchmarks,
-        top: get("top_module").unwrap_or_else(|| "top".into()),
-        fpga_flow: get("fpga_flow").unwrap_or_else(|| "yosys_vpr".into()),
-        run_dir: get("run_dir").map(PathBuf::from).unwrap_or_default(),
-        shell_template: get("openfpga_shell_template").map(PathBuf::from),
-        openfpga_arch_file: get("openfpga_arch_file").map(PathBuf::from),
-        sim_setting: get("openfpga_sim_setting_file").map(PathBuf::from),
-        yosys_tmpl: get("yosys_tmpl").filter(|v| !v.is_empty()),
-        ys_rewrite_tmpl: get("ys_rewrite_tmpl").filter(|v| !v.is_empty()),
+        top,
+        fpga_flow,
+        run_dir,
+        shell_template,
+        openfpga_arch_file,
+        sim_setting,
+        yosys_tmpl,
+        ys_rewrite_tmpl,
         activity_file: get("activity_file"),
         base_verilog: get("base_verilog"),
         power: flags.contains("power"),
         end_flow_with_test: flags.contains("end_flow_with_test"),
-        flow_config: get("flow_config").map(PathBuf::from),
+        flow_config,
         default_tool_path: get("default_tool_path").map(PathBuf::from),
         flags,
+        values,
         extra,
     })
 }
@@ -357,6 +374,9 @@ pub fn execute(
 
 fn arg_is_set(args: &FlowArgs, key: &str) -> bool {
     if args.flags.contains(key) {
+        return true;
+    }
+    if args.values.contains(key) {
         return true;
     }
     match key {

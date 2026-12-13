@@ -106,6 +106,113 @@
       ]
     },
     {
+      "id": 22,
+      "title": "Сборка memristor-fpga (Jenkins)",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 17 },
+      "collapsed": false,
+      "panels": [
+        {
+          "id": 23,
+          "title": "Последняя сборка",
+          "type": "stat",
+          "gridPos": { "h": 4, "w": 6, "x": 0, "y": 18 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "options": { "colorMode": "background", "graphMode": "none" },
+          "fieldConfig": {
+            "defaults": {
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "0": { "text": "SUCCESS", "color": "green" },
+                    "1": { "text": "UNSTABLE", "color": "yellow" },
+                    "2": { "text": "FAILURE", "color": "red" },
+                    "3": { "text": "NOT_BUILT", "color": "gray" },
+                    "4": { "text": "ABORTED", "color": "purple" }
+                  }
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "default_jenkins_builds_last_build_result_ordinal{jenkins_job=\"memristor-fpga\"}",
+              "legendFormat": "memristor-fpga"
+            }
+          ]
+        },
+        {
+          "id": 24,
+          "title": "Длительность последней сборки",
+          "type": "stat",
+          "gridPos": { "h": 4, "w": 6, "x": 6, "y": 18 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "ms", "mappings": [] }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "default_jenkins_builds_last_build_duration_milliseconds{jenkins_job=\"memristor-fpga\"}",
+              "legendFormat": "duration"
+            }
+          ]
+        },
+        {
+          "id": 25,
+          "title": "Результат последней стадии",
+          "type": "stat",
+          "gridPos": { "h": 4, "w": 6, "x": 12, "y": 18 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "options": { "colorMode": "background", "graphMode": "none" },
+          "fieldConfig": {
+            "defaults": {
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "0": { "text": "SUCCESS", "color": "green" },
+                    "1": { "text": "UNSTABLE", "color": "yellow" },
+                    "2": { "text": "FAILURE", "color": "red" },
+                    "3": { "text": "NOT_BUILT", "color": "gray" },
+                    "4": { "text": "ABORTED", "color": "purple" }
+                  }
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "default_jenkins_builds_last_stage_result_ordinal{jenkins_job=\"memristor-fpga\"}",
+              "legendFormat": "stage"
+            }
+          ]
+        },
+        {
+          "id": 26,
+          "title": "Итог flow (ofrunner)",
+          "type": "stat",
+          "gridPos": { "h": 4, "w": 6, "x": 18, "y": 18 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "options": { "colorMode": "background", "graphMode": "none" },
+          "fieldConfig": {
+            "defaults": {
+              "mappings": [
+                { "type": "value", "options": { "0": { "text": "FAIL", "color": "red" }, "1": { "text": "OK", "color": "green" } } }
+              ]
+            },
+            "overrides": []
+          },
+          "targets": [
+            { "refId": "A", "expr": "ofrunner_task_ok", "legendFormat": "flow" }
+          ]
+        }
+      ]
+    },
+    {
       "id": 9,
       "title": "CI (Jenkins)",
       "type": "row",
