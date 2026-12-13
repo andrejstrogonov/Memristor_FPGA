@@ -73,11 +73,14 @@ RUN --mount=type=cache,target=/ccache,sharing=locked \
     && rm -rf build/CMakeFiles
 
 # Extract only the glibc shared-library closure used by built executables.
+# /lib64 и /lib — симлинки на /usr/lib64 и /usr/lib (el10); нормализуем пути,
+# иначе COPY дерева в / упирается в симлинк-каталог.
 FROM compile AS glibc-runtime-libs
 RUN set -eu; mkdir -p /glibc-libs; \
     find build -type f -executable -print | while IFS= read -r bin; do \
       ldd "$bin" 2>/dev/null || true; \
-    done | awk '$2 == "=>" && $3 ~ /^\// {print $3} $1 ~ /^\// {print $1}' | sort -u \
+    done | awk '$2 == "=>" && $3 ~ /^\// {print $3} $1 ~ /^\// {print $1}' \
+    | sed 's|^/lib64/|/usr/lib64/|; s|^/lib/|/usr/lib/|' | sort -u \
     | while read -r lib; do \
         [ -f "$lib" ] || continue; \
         mkdir -p "/glibc-libs$(dirname "$lib")"; \
